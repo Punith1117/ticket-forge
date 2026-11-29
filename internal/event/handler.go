@@ -94,6 +94,22 @@ func (h *Handler) getOrganizerProfileID(
 	return profile.ID.String(), true
 }
 
+// @Summary Create an event
+// @Description Creates an event and its ticket categories using an existing venue booking.
+// @Description The total ticket category capacity must not exceed the venue capacity.
+// @Tags Events
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param Idempotency-Key header string true "Unique idempotency key"
+// @Param request body CreateEventRequest true "Event creation details"
+// @Success 201 {object} CreateEventResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, JSON, or idempotency key"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or venue booking not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Venue booking unavailable, active event already exists, or idempotency key reused"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events [post]
 func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -191,6 +207,21 @@ func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// @Summary Update event booking status
+// @Description Updates the booking status of an event owned by the authenticated organizer.
+// @Description Booking status must be either "open" or "paused".
+// @Tags Events
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "Event ID"
+// @Param request body UpdateBookingStatusRequest true "Booking status update"
+// @Success 200 {object} UpdateBookingStatusResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or booking status"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id}/booking-status [patch]
 func (h *Handler) UpdateBookingStatus(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -282,6 +313,24 @@ func (h *Handler) UpdateBookingStatus(
 	}
 }
 
+// @Summary Cancel an event
+// @Description Cancels an event owned by the authenticated organizer.
+// @Description Cancellation triggers downstream reconciliation of affected bookings, reservations, and refunds.
+// @Description The request body is optional. A cancellation reason may be provided.
+// @Tags Events
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "Event ID"
+// @Param Idempotency-Key header string true "Unique idempotency key"
+// @Param request body CancelEventRequest false "Optional cancellation details"
+// @Success 200 {object} CancelEventResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or idempotency key"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Event already cancelled, event not active, or idempotency key reused"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id}/cancel [post]
 func (h *Handler) CancelEvent(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -370,6 +419,18 @@ func (h *Handler) CancelEvent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// @Summary Get event cancellation summary
+// @Description Retrieves the cancellation and refund reconciliation summary for an event owned by the authenticated organizer.
+// @Description Includes booking, reservation, and refund counts along with the total refunded amount.
+// @Tags Events
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "Event ID"
+// @Success 200 {object} EventCancellationSummaryResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id}/cancellation-summary [get]
 func (h *Handler) GetCancellationSummary(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {

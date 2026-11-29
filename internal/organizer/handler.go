@@ -38,6 +38,18 @@ func (h *Handler) RegisterRoutes(
 	)
 }
 
+// @Summary Create or retrieve organizer profile
+// @Description Creates an organizer profile for the authenticated user if one does not already exist.
+// @Description If the profile already exists, returns the existing profile.
+// @Tags Organizer
+// @Produce json
+// @Security SessionCookie
+// @Success 201 {object} CreateProfileResponse "Organizer profile created"
+// @Success 200 {object} CreateProfileResponse "Organizer profile already exists"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "User not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/organizer-profiles [post]
 func (h *Handler) CreateProfile(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {

@@ -26,7 +26,22 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	openapidocs "github.com/Punith1117/ticket-forge/docs/openapi"
 )
+
+// HealthCheck godoc
+// @Summary Health check
+// @Description Returns the health status of the API server.
+// @Tags System
+// @Produce json
+// @Success 200 {object} map[string]string "API is healthy"
+// @Router /healthz [get]
+func HealthCheck(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
+}
 
 func main() {
 	config.Load()
@@ -214,10 +229,38 @@ func main() {
 	}
 
 	// Health check endpoint
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	mux.HandleFunc("GET /healthz", HealthCheck)
+
+	// OpenAPI specification.
+	mux.Handle(
+		"GET /openapi/",
+		http.StripPrefix(
+			"/openapi/",
+			http.FileServer(http.FS(openapidocs.FS())),
+		),
+	)
+
+	// Scalar API reference.
+	mux.HandleFunc("GET /docs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+
+		_, _ = w.Write([]byte(`<!doctype html>
+			<html>
+			<head>
+					<title>TicketForge API Reference</title>
+					<meta charset="utf-8" />
+					<meta name="viewport" content="width=device-width, initial-scale=1" />
+			</head>
+			<body>
+					<!-- The ID "api-reference" is a reserved identifier that Scalar uses to locate the API reference element. -->
+					<script
+							id="api-reference"
+							type="application/json"
+							data-url="/openapi/swagger.json"
+					></script>
+					<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+			</body>
+			</html>`))
 	})
 
 	port := os.Getenv("PORT")
@@ -266,7 +309,7 @@ type sessionLookupAdapter struct {
 
 func (a *sessionLookupAdapter) GetSessionBySessionID(ctx context.Context, sessionID string) (simulator.PersistedSession, error) {
 	attempt, err := sqlc.New(a.pool).GetPaymentAttemptByProviderSession(ctx, sqlc.GetPaymentAttemptByProviderSessionParams{
-		Provider:                   a.provider,
+		Provider:                  a.provider,
 		ProviderCheckoutSessionID: pgtype.Text{String: sessionID, Valid: true},
 	})
 	if err != nil {

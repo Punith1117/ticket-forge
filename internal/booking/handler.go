@@ -41,6 +41,23 @@ func (h *Handler) RegisterRoutes(
 	)
 }
 
+// @Summary Create a reservation
+// @Description Creates a reservation for tickets belonging to an event.
+// @Description The reservation temporarily holds the requested inventory and expires if payment is not completed within the reservation window.
+// @Tags Reservations
+// @Accept json
+// @Produce json
+// @Security SessionCookie
+// @Param eventID path string true "Event ID"
+// @Param Idempotency-Key header string true "Unique idempotency key"
+// @Param request body CreateReservationRequest true "Reservation details"
+// @Success 201 {object} CreateReservationResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, ticket category ID, quantity, or idempotency key"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Ticket category unavailable"
+// @Failure 409 {object} httpresponse.ErrorResponse "Event not bookable, insufficient inventory, or idempotency key reused"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{eventID}/reservations [post]
 func (h *Handler) CreateReservation(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -92,6 +109,20 @@ func (h *Handler) CreateReservation(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// @Summary Get reservation status
+// @Description Retrieves the current reservation lifecycle status for the authenticated customer.
+// @Description Includes reservation details and, when available, associated payment, booking, and refund information.
+// @Description The outcome indicates the reservation's current lifecycle state, including pending, confirmed, expired, cancelled, and refund states.
+// @Tags Reservations
+// @Produce json
+// @Security SessionCookie
+// @Param reservationID path string true "Reservation ID"
+// @Success 200 {object} ReservationStatusResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid reservation ID"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Reservation not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/reservations/{reservationID} [get]
 func (h *Handler) GetReservationStatus(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {

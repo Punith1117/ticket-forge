@@ -217,7 +217,16 @@ func (p *Provider) resolveSession(ctx context.Context, sessionID string) (*Sessi
 	return p.sessions.Get(sessionID)
 }
 
-// HandleCheckoutPage validates the session and renders the minimal HTML checkout page.
+// @Summary Display simulated checkout page
+// @Description Renders the development-only hosted checkout page for a payment session.
+// @Tags Simulated Checkout
+// @Produce html
+// @Param session_id query string true "Checkout session ID"
+// @Success 200 {string} string "Hosted checkout HTML page"
+// @Failure 400 {object} httpresponse.ErrorResponse "Session ID required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Checkout session not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Checkout session expired or already completed"
+// @Router /api/v1/checkout [get]
 func (p *Provider) HandleCheckoutPage(w http.ResponseWriter, r *http.Request) {
 	sessionID := strings.TrimSpace(r.URL.Query().Get("session_id"))
 	if sessionID == "" {
@@ -258,7 +267,29 @@ type completeOutcomeRequest struct {
 	FailureReason string `json:"failure_reason,omitempty"`
 }
 
-// HandleCompleteSession validates the session and triggers a signed webhook via net/http.
+// CheckoutCompletionResponse represents the result of a simulated checkout.
+type CheckoutCompletionResponse struct {
+	Status    string `json:"status" example:"completed"`
+	Outcome   string `json:"outcome" example:"succeeded"`
+	SessionID string `json:"session_id" example:"cs_sim_123456"`
+}
+
+// @Summary Complete simulated checkout session
+// @Description Simulates a successful or failed payment and sends a signed webhook to the payment webhook endpoint.
+// @Description Development-only endpoint. Accepts form-encoded fields or a JSON request body.
+// @Tags Simulated Checkout
+// @Accept json
+// @Accept x-www-form-urlencoded
+// @Produce json
+// @Param sessionID path string true "Checkout session ID"
+// @Param outcome formData string true "Payment outcome: succeeded or failed"
+// @Param failure_reason formData string false "Reason for payment failure"
+// @Success 200 {object} CheckoutCompletionResponse "Checkout session completed"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid session ID, request body, or payment outcome"
+// @Failure 404 {object} httpresponse.ErrorResponse "Checkout session not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Checkout session already completed"
+// @Failure 502 {object} httpresponse.ErrorResponse "Failed to deliver payment webhook"
+// @Router /api/v1/checkout/{sessionID}/complete [post]
 func (p *Provider) HandleCompleteSession(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("sessionID")
 	if sessionID == "" {
@@ -322,9 +353,9 @@ func (p *Provider) HandleCompleteSession(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	_ = httpresponse.WriteJSON(w, http.StatusOK, map[string]any{
-		"status":     "completed",
-		"outcome":    outcome,
-		"session_id": sessionID,
+	_ = httpresponse.WriteJSON(w, http.StatusOK, CheckoutCompletionResponse{
+		Status:    "completed",
+		Outcome:   string(outcome),
+		SessionID: sessionID,
 	})
 }

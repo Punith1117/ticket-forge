@@ -33,6 +33,8 @@ type ConfirmationResult struct {
 	IneligibleReason error
 }
 
+// ReservationOutcome represents the current lifecycle outcome of a reservation.
+// Enum values: PENDING, CONFIRMED, EXPIRED, CANCELLED, REFUND_PENDING, REFUNDED, REFUND_FAILED.
 type ReservationOutcome string
 
 const (

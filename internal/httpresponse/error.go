@@ -2,16 +2,20 @@ package httpresponse
 
 import "net/http"
 
+// ErrorResponse is the standard API error envelope.
 type ErrorResponse struct {
 	Error APIError `json:"error"`
 }
 
+// APIError contains the error code, human-readable message,
+// and optional additional details.
 type APIError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Details any    `json:"details,omitempty"`
 }
 
+// FieldError describes a validation error associated with a field.
 type FieldError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`

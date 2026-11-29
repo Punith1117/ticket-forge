@@ -1,0 +1,2441 @@
+{
+    "components": {
+        "schemas": {
+            "auth.LoginRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.LoginResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.PasswordResetCompleteRequest": {
+                "properties": {
+                    "password": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.PasswordResetCompleteResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.PasswordResetRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.PasswordResetResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.RegisterCompleteRequest": {
+                "properties": {
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.RegisterCompleteResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/auth.UserResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.RegisterRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.RegisterResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "auth.UserResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.BookingSummary": {
+                "properties": {
+                    "confirmed_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.CreateReservationRequest": {
+                "properties": {
+                    "quantity": {
+                        "type": "integer"
+                    },
+                    "ticket_category_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.CreateReservationResponse": {
+                "properties": {
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "ticket_category_id": {
+                        "type": "string"
+                    },
+                    "total_price_minor": {
+                        "type": "integer"
+                    },
+                    "unit_price_minor": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.PaymentSummary": {
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer"
+                    },
+                    "attempt_id": {
+                        "type": "string"
+                    },
+                    "attempted_at": {
+                        "type": "string"
+                    },
+                    "completed_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "failure_reason": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.RefundSummary": {
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer"
+                    },
+                    "completed_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "failure_reason": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.ReservationOutcome": {
+                "enum": [
+                    "PENDING",
+                    "CONFIRMED",
+                    "EXPIRED",
+                    "CANCELLED",
+                    "REFUND_PENDING",
+                    "REFUNDED",
+                    "REFUND_FAILED"
+                ],
+                "type": "string",
+                "x-enum-varnames": [
+                    "OutcomePending",
+                    "OutcomeConfirmed",
+                    "OutcomeExpired",
+                    "OutcomeCancelled",
+                    "OutcomeRefundPending",
+                    "OutcomeRefunded",
+                    "OutcomeRefundFailed"
+                ]
+            },
+            "booking.ReservationStatusResponse": {
+                "properties": {
+                    "booking": {
+                        "$ref": "#/components/schemas/booking.BookingSummary"
+                    },
+                    "is_terminal": {
+                        "type": "boolean"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/booking.ReservationOutcome"
+                    },
+                    "payment": {
+                        "$ref": "#/components/schemas/booking.PaymentSummary"
+                    },
+                    "refund": {
+                        "$ref": "#/components/schemas/booking.RefundSummary"
+                    },
+                    "reservation": {
+                        "$ref": "#/components/schemas/booking.ReservationSummary"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.ReservationSummary": {
+                "properties": {
+                    "cancellation_reason": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "ticket_category_id": {
+                        "type": "string"
+                    },
+                    "total_price_minor": {
+                        "type": "integer"
+                    },
+                    "unit_price_minor": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.CancelEventRequest": {
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.CancelEventResponse": {
+                "properties": {
+                    "event": {
+                        "$ref": "#/components/schemas/event.EventResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.CreateEventRequest": {
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "ticket_categories": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.CreateTicketCategoryRequest"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "venue_booking_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.CreateEventResponse": {
+                "properties": {
+                    "event": {
+                        "$ref": "#/components/schemas/event.EventResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "ticket_categories": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.TicketCategoryResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "event.CreateTicketCategoryRequest": {
+                "properties": {
+                    "capacity": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "price_minor": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "event.EventCancellationSummaryResponse": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "cancelled_bookings": {
+                        "type": "integer"
+                    },
+                    "cancelled_reservations": {
+                        "type": "integer"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "refunds_failed": {
+                        "type": "integer"
+                    },
+                    "refunds_pending": {
+                        "type": "integer"
+                    },
+                    "refunds_processing": {
+                        "type": "integer"
+                    },
+                    "refunds_succeeded": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "total_bookings": {
+                        "type": "integer"
+                    },
+                    "total_refunded_amount_minor": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "event.EventResponse": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "organizer_profile_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue_booking_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.TicketCategoryResponse": {
+                "properties": {
+                    "capacity": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "price_minor": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.UpdateBookingStatusRequest": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.UpdateBookingStatusResponse": {
+                "properties": {
+                    "event": {
+                        "$ref": "#/components/schemas/event.EventResponse"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "httpresponse.APIError": {
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "details": {},
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "httpresponse.ErrorResponse": {
+                "properties": {
+                    "error": {
+                        "$ref": "#/components/schemas/httpresponse.APIError"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.CreateProfileResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "profile": {
+                        "$ref": "#/components/schemas/organizer.ProfileResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.ProfileResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "payment.CheckoutSessionResponse": {
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer"
+                    },
+                    "checkout_url": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "payment_attempt_id": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "provider_session_id": {
+                        "type": "string"
+                    },
+                    "reservation_expires_at": {
+                        "type": "string"
+                    },
+                    "reservation_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "simulator.CheckoutCompletionResponse": {
+                "properties": {
+                    "outcome": {
+                        "example": "succeeded",
+                        "type": "string"
+                    },
+                    "session_id": {
+                        "example": "cs_sim_123456",
+                        "type": "string"
+                    },
+                    "status": {
+                        "example": "completed",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.CancelVenueBookingResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "venue_booking": {
+                        "$ref": "#/components/schemas/venuebooking.VenueBookingResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.CreateVenueBookingRequest": {
+                "properties": {
+                    "duration_minutes": {
+                        "type": "integer"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.CreateVenueBookingResponse": {
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "venue_booking": {
+                        "$ref": "#/components/schemas/venuebooking.VenueBookingResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.GetVenueBookingResponse": {
+                "properties": {
+                    "venue_booking": {
+                        "$ref": "#/components/schemas/venuebooking.VenueBookingResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.ListVenueBookingsResponse": {
+                "properties": {
+                    "venue_bookings": {
+                        "items": {
+                            "$ref": "#/components/schemas/venuebooking.VenueBookingResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "venuebooking.VenueBookingResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "organizer_profile_id": {
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "SessionCookie": {
+                "description": "Authenticated session cookie issued by POST /api/v1/auth/login.",
+                "in": "cookie",
+                "name": "session_token",
+                "type": "apiKey"
+            }
+        }
+    },
+    "info": {
+        "contact": {
+            "email": "punith.r.pro@gmail.com",
+            "name": "Punith1117",
+            "url": "https://github.com/Punith1117"
+        },
+        "description": "API documentation for TicketForge.",
+        "title": "TicketForge API",
+        "version": "1.0.0"
+    },
+    "externalDocs": {
+        "description": "",
+        "url": ""
+    },
+    "paths": {
+        "/api/v1/auth/login": {
+            "post": {
+                "description": "Authenticates a user using email and password.\nOn success, issues an HttpOnly session cookie with the configured Secure and SameSite attributes.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/auth.LoginRequest",
+                                "summary": "request",
+                                "description": "Login credentials"
+                            }
+                        }
+                    },
+                    "description": "Login credentials",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.LoginResponse"
+                                }
+                            }
+                        },
+                        "description": "Login successful; session cookie issued"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, missing email, or missing password"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid email or password"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Log in",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "description": "Revokes the authenticated user's current session and clears the session cookie.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Logout successful"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required or session invalid"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Log out",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/auth/password-reset/complete": {
+            "post": {
+                "description": "Resets the account password using a valid password-reset token.\nThe new password must be between 12 and 128 characters.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/auth.PasswordResetCompleteRequest",
+                                "summary": "request",
+                                "description": "Password reset token and new password"
+                            }
+                        }
+                    },
+                    "description": "Password reset token and new password",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.PasswordResetCompleteResponse"
+                                }
+                            }
+                        },
+                        "description": "Password reset completed"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, token, expired or consumed token, or invalid password"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Complete password reset",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/auth/password-reset/request": {
+            "post": {
+                "description": "Initiates an email-based password reset by sending a reset link when an account exists.\nReturns a generic response regardless of account existence to prevent account enumeration.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/auth.PasswordResetRequest",
+                                "summary": "request",
+                                "description": "Account email address"
+                            }
+                        }
+                    },
+                    "description": "Account email address",
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.PasswordResetResponse"
+                                }
+                            }
+                        },
+                        "description": "Password reset request accepted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid JSON or email address"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Request password reset",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/auth/register": {
+            "post": {
+                "description": "Initiates email-based registration by sending a verification link when the email address is eligible.\nReturns a generic response to avoid revealing whether an email address is already registered.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/auth.RegisterRequest",
+                                "summary": "request",
+                                "description": "Registration email"
+                            }
+                        }
+                    },
+                    "description": "Registration email",
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.RegisterResponse"
+                                }
+                            }
+                        },
+                        "description": "Verification email request accepted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid JSON or email address"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded or registration cooldown active"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Request account registration",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/auth/register/complete": {
+            "post": {
+                "description": "Completes registration using the email verification token and creates the user's account.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/auth.RegisterCompleteRequest",
+                                "summary": "request",
+                                "description": "Verification token and account details"
+                            }
+                        }
+                    },
+                    "description": "Verification token and account details",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.RegisterCompleteResponse"
+                                }
+                            }
+                        },
+                        "description": "Registration completed"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, verification token, expired or consumed token, or invalid password"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Email address already registered"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Rate limit exceeded"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Complete account registration",
+                "tags": [
+                    "Authentication"
+                ]
+            }
+        },
+        "/api/v1/checkout": {
+            "get": {
+                "description": "Renders the development-only hosted checkout page for a payment session.",
+                "parameters": [
+                    {
+                        "description": "Checkout session ID",
+                        "in": "query",
+                        "name": "session_id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Hosted checkout HTML page"
+                    },
+                    "400": {
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Session ID required"
+                    },
+                    "404": {
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session not found"
+                    },
+                    "409": {
+                        "content": {
+                            "text/html": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session expired or already completed"
+                    }
+                },
+                "summary": "Display simulated checkout page",
+                "tags": [
+                    "Simulated Checkout"
+                ]
+            }
+        },
+        "/api/v1/checkout/{sessionID}/complete": {
+            "post": {
+                "description": "Simulates a successful or failed payment and sends a signed webhook to the payment webhook endpoint.\nDevelopment-only endpoint. Accepts form-encoded fields or a JSON request body.",
+                "parameters": [
+                    {
+                        "description": "Checkout session ID",
+                        "in": "path",
+                        "name": "sessionID",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "properties": {
+                                    "failure_reason": {
+                                        "description": "Reason for payment failure",
+                                        "type": "string"
+                                    },
+                                    "outcome": {
+                                        "description": "Payment outcome: succeeded or failed",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "outcome"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "Payment outcome: succeeded or failed"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/simulator.CheckoutCompletionResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session completed"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid session ID, request body, or payment outcome"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session already completed"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Failed to deliver payment webhook"
+                    }
+                },
+                "summary": "Complete simulated checkout session",
+                "tags": [
+                    "Simulated Checkout"
+                ]
+            }
+        },
+        "/api/v1/events": {
+            "post": {
+                "description": "Creates an event and its ticket categories using an existing venue booking.\nThe total ticket category capacity must not exceed the venue capacity.",
+                "parameters": [
+                    {
+                        "description": "Unique idempotency key",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/event.CreateEventRequest",
+                                "summary": "request",
+                                "description": "Event creation details"
+                            }
+                        }
+                    },
+                    "description": "Event creation details",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.CreateEventResponse"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, JSON, or idempotency key"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or venue booking not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue booking unavailable, active event already exists, or idempotency key reused"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create an event",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/events/{eventID}/reservations": {
+            "post": {
+                "description": "Creates a reservation for tickets belonging to an event.\nThe reservation temporarily holds the requested inventory and expires if payment is not completed within the reservation window.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "eventID",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Unique idempotency key",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/booking.CreateReservationRequest",
+                                "summary": "request",
+                                "description": "Reservation details"
+                            }
+                        }
+                    },
+                    "description": "Reservation details",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.CreateReservationResponse"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, ticket category ID, quantity, or idempotency key"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Ticket category unavailable"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Event not bookable, insufficient inventory, or idempotency key reused"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create a reservation",
+                "tags": [
+                    "Reservations"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/booking-status": {
+            "patch": {
+                "description": "Updates the booking status of an event owned by the authenticated organizer.\nBooking status must be either \"open\" or \"paused\".",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/event.UpdateBookingStatusRequest",
+                                "summary": "request",
+                                "description": "Booking status update"
+                            }
+                        }
+                    },
+                    "description": "Booking status update",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.UpdateBookingStatusResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid JSON or booking status"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or event not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Update event booking status",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/cancel": {
+            "post": {
+                "description": "Cancels an event owned by the authenticated organizer.\nCancellation triggers downstream reconciliation of affected bookings, reservations, and refunds.\nThe request body is optional. A cancellation reason may be provided.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Unique idempotency key",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/event.CancelEventRequest",
+                                "summary": "request",
+                                "description": "Optional cancellation details"
+                            }
+                        }
+                    },
+                    "description": "Optional cancellation details"
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.CancelEventResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid JSON or idempotency key"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or event not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Event already cancelled, event not active, or idempotency key reused"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Cancel an event",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/cancellation-summary": {
+            "get": {
+                "description": "Retrieves the cancellation and refund reconciliation summary for an event owned by the authenticated organizer.\nIncludes booking, reservation, and refund counts along with the total refunded amount.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.EventCancellationSummaryResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or event not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Get event cancellation summary",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/organizer-profiles": {
+            "post": {
+                "description": "Creates an organizer profile for the authenticated user if one does not already exist.\nIf the profile already exists, returns the existing profile.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/organizer.CreateProfileResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile already exists"
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/organizer.CreateProfileResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile created"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create or retrieve organizer profile",
+                "tags": [
+                    "Organizer"
+                ]
+            }
+        },
+        "/api/v1/reservations/{reservationID}": {
+            "get": {
+                "description": "Retrieves the current reservation lifecycle status for the authenticated customer.\nIncludes reservation details and, when available, associated payment, booking, and refund information.\nThe outcome indicates the reservation's current lifecycle state, including pending, confirmed, expired, cancelled, and refund states.",
+                "parameters": [
+                    {
+                        "description": "Reservation ID",
+                        "in": "path",
+                        "name": "reservationID",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.ReservationStatusResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid reservation ID"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Reservation not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Get reservation status",
+                "tags": [
+                    "Reservations"
+                ]
+            }
+        },
+        "/api/v1/reservations/{reservationID}/checkout": {
+            "post": {
+                "description": "Creates or reuses a payment-provider checkout session for the authenticated customer's reservation.\nThe reservation must still be held and unexpired, and the associated event must not be cancelled.",
+                "parameters": [
+                    {
+                        "description": "Reservation ID",
+                        "in": "path",
+                        "name": "reservationID",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/payment.CheckoutSessionResponse"
+                                }
+                            }
+                        },
+                        "description": "Existing checkout session reused"
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/payment.CheckoutSessionResponse"
+                                }
+                            }
+                        },
+                        "description": "Checkout session created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Reservation ID required or free reservation not supported"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Reservation does not belong to the customer"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Reservation not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Reservation not held, reservation expired, event cancelled, or checkout already in progress"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    },
+                    "502": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Payment provider failed to create checkout session"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create checkout session",
+                "tags": [
+                    "Payments"
+                ]
+            }
+        },
+        "/api/v1/venue-bookings": {
+            "get": {
+                "description": "Retrieves all venue bookings belonging to the authenticated organizer.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venuebooking.ListVenueBookingsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List venue bookings",
+                "tags": [
+                    "Venue Bookings"
+                ]
+            },
+            "post": {
+                "description": "Creates a venue booking for the authenticated organizer.\nThe requested venue and time slot must be available, and the booking must satisfy scheduling and duration constraints.",
+                "parameters": [
+                    {
+                        "description": "Unique idempotency key",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/venuebooking.CreateVenueBookingRequest",
+                                "summary": "request",
+                                "description": "Venue booking details"
+                            }
+                        }
+                    },
+                    "description": "Venue booking details",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venuebooking.CreateVenueBookingResponse"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, schedule, duration, or idempotency key"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or venue not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue unavailable, booking overlap, booking limit reached, or idempotency key reused"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create a venue booking",
+                "tags": [
+                    "Venue Bookings"
+                ]
+            }
+        },
+        "/api/v1/venue-bookings/{id}": {
+            "get": {
+                "description": "Retrieves a venue booking belonging to the authenticated organizer.",
+                "parameters": [
+                    {
+                        "description": "Venue booking ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venuebooking.GetVenueBookingResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or venue booking not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Get a venue booking",
+                "tags": [
+                    "Venue Bookings"
+                ]
+            }
+        },
+        "/api/v1/venue-bookings/{id}/cancel": {
+            "patch": {
+                "description": "Cancels a venue booking belonging to the authenticated organizer.\nA venue booking with an active event cannot be cancelled.",
+                "parameters": [
+                    {
+                        "description": "Venue booking ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venuebooking.CancelVenueBookingResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or venue booking not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue booking already cancelled or has an active event"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Cancel a venue booking",
+                "tags": [
+                    "Venue Bookings"
+                ]
+            }
+        },
+        "/api/v1/webhooks/payment": {
+            "post": {
+                "description": "Receives a payment-provider webhook, verifies its HMAC-SHA256 signature and timestamp, and processes the payment event.\nThe signature is computed over \"\u003ctimestamp\u003e.\u003craw_request_body\u003e\" using the configured webhook secret.\nThe timestamp must be within the configured tolerance window (5 minutes by default).\nThis endpoint is public and does not use session authentication.\nThe raw request body is limited to 64 KB.",
+                "parameters": [
+                    {
+                        "description": "HMAC-SHA256 signature (hex encoded)",
+                        "in": "header",
+                        "name": "X-TicketForge-Signature",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Unix timestamp in seconds",
+                        "in": "header",
+                        "name": "X-TicketForge-Timestamp",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Webhook processed successfully"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Stale timestamp, invalid payload, or payment amount/currency mismatch"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Missing or invalid webhook signature"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Payment attempt not found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid payment state transition"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Request body too large"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Handle payment provider webhook",
+                "tags": [
+                    "Payments"
+                ]
+            }
+        },
+        "/healthz": {
+            "get": {
+                "description": "Returns the health status of the API server.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "additionalProperties": {
+                                        "type": "string"
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "API is healthy"
+                    }
+                },
+                "summary": "Health check",
+                "tags": [
+                    "System"
+                ]
+            }
+        }
+    },
+    "openapi": "3.1.0",
+    "servers": [
+        {
+            "description": "Local development server",
+            "url": "http://localhost:8080"
+        }
+    ]
+}

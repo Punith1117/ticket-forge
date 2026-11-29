@@ -154,7 +154,18 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 
-// HandleRegister handles POST /api/v1/auth/register.
+// @Summary Request account registration
+// @Description Initiates email-based registration by sending a verification link when the email address is eligible.
+// @Description Returns a generic response to avoid revealing whether an email address is already registered.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body RegisterRequest true "Registration email"
+// @Success 202 {object} RegisterResponse "Verification email request accepted"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or email address"
+// @Failure 429 {object} httpresponse.ErrorResponse "Rate limit exceeded or registration cooldown active"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/register [post]
 func (h *Handler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -253,7 +264,18 @@ func (h *Handler) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// HandleRegisterComplete handles POST /api/v1/auth/register/complete.
+// @Summary Complete account registration
+// @Description Completes registration using the email verification token and creates the user's account.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body RegisterCompleteRequest true "Verification token and account details"
+// @Success 201 {object} RegisterCompleteResponse "Registration completed"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, verification token, expired or consumed token, or invalid password"
+// @Failure 409 {object} httpresponse.ErrorResponse "Email address already registered"
+// @Failure 429 {object} httpresponse.ErrorResponse "Rate limit exceeded"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/register/complete [post]
 func (h *Handler) HandleRegisterComplete(w http.ResponseWriter, r *http.Request) {
 	var req RegisterCompleteRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -378,7 +400,19 @@ func (h *Handler) HandleRegisterComplete(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// HandleLogin handles POST /api/v1/auth/login.
+// @Summary Log in
+// @Description Authenticates a user using email and password.
+// @Description On success, issues an HttpOnly session cookie with the configured Secure and SameSite attributes.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body LoginRequest true "Login credentials"
+// @Success 200 {object} LoginResponse "Login successful; session cookie issued"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, missing email, or missing password"
+// @Failure 401 {object} httpresponse.ErrorResponse "Invalid email or password"
+// @Failure 429 {object} httpresponse.ErrorResponse "Rate limit exceeded"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/login [post]
 func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -481,7 +515,15 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// HandleLogout handles POST /api/v1/auth/logout.
+// @Summary Log out
+// @Description Revokes the authenticated user's current session and clears the session cookie.
+// @Tags Authentication
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} map[string]string "Logout successful"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required or session invalid"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/logout [post]
 func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := UserFromContext(r.Context())
 	if !ok {
@@ -516,7 +558,18 @@ func (h *Handler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	}{Message: "Logged out successfully."})
 }
 
-// HandlePasswordResetRequest handles POST /api/v1/auth/password-reset/request.
+// @Summary Request password reset
+// @Description Initiates an email-based password reset by sending a reset link when an account exists.
+// @Description Returns a generic response regardless of account existence to prevent account enumeration.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body PasswordResetRequest true "Account email address"
+// @Success 202 {object} PasswordResetResponse "Password reset request accepted"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or email address"
+// @Failure 429 {object} httpresponse.ErrorResponse "Rate limit exceeded"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/password-reset/request [post]
 func (h *Handler) HandlePasswordResetRequest(w http.ResponseWriter, r *http.Request) {
 	var req PasswordResetRequest
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -596,7 +649,18 @@ func (h *Handler) HandlePasswordResetRequest(w http.ResponseWriter, r *http.Requ
 	})
 }
 
-// HandlePasswordResetComplete handles POST /api/v1/auth/password-reset/complete.
+// @Summary Complete password reset
+// @Description Resets the account password using a valid password-reset token.
+// @Description The new password must be between 12 and 128 characters.
+// @Tags Authentication
+// @Accept json
+// @Produce json
+// @Param request body PasswordResetCompleteRequest true "Password reset token and new password"
+// @Success 200 {object} PasswordResetCompleteResponse "Password reset completed"
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, token, expired or consumed token, or invalid password"
+// @Failure 429 {object} httpresponse.ErrorResponse "Rate limit exceeded"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/auth/password-reset/complete [post]
 func (h *Handler) HandlePasswordResetComplete(w http.ResponseWriter, r *http.Request) {
 	var req PasswordResetCompleteRequest
 	if err := decodeJSON(w, r, &req); err != nil {

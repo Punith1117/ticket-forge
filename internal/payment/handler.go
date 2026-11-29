@@ -40,7 +40,23 @@ func (h *Handler) RegisterRoutes(
 	mux.HandleFunc("POST /api/v1/webhooks/payment", h.HandlePaymentWebhook)
 }
 
-// CreateCheckoutSession handles checkout session creation for an authenticated customer's reservation.
+// @Summary Create checkout session
+// @Description Creates or reuses a payment-provider checkout session for the authenticated customer's reservation.
+// @Description The reservation must still be held and unexpired, and the associated event must not be cancelled.
+// @Tags Payments
+// @Produce json
+// @Security SessionCookie
+// @Param reservationID path string true "Reservation ID"
+// @Success 201 {object} CheckoutSessionResponse "Checkout session created"
+// @Success 200 {object} CheckoutSessionResponse "Existing checkout session reused"
+// @Failure 400 {object} httpresponse.ErrorResponse "Reservation ID required or free reservation not supported"
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 403 {object} httpresponse.ErrorResponse "Reservation does not belong to the customer"
+// @Failure 404 {object} httpresponse.ErrorResponse "Reservation not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Reservation not held, reservation expired, event cancelled, or checkout already in progress"
+// @Failure 502 {object} httpresponse.ErrorResponse "Payment provider failed to create checkout session"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/reservations/{reservationID}/checkout [post]
 func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -81,7 +97,25 @@ func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-// HandlePaymentWebhook processes incoming payment provider webhooks.
+// @Summary Handle payment provider webhook
+// @Description Receives a payment-provider webhook, verifies its HMAC-SHA256 signature and timestamp, and processes the payment event.
+// @Description The signature is computed over "<timestamp>.<raw_request_body>" using the configured webhook secret.
+// @Description The timestamp must be within the configured tolerance window (5 minutes by default).
+// @Description This endpoint is public and does not use session authentication.
+// @Description The raw request body is limited to 64 KB.
+// @Tags Payments
+// @Accept json
+// @Produce json
+// @Param X-TicketForge-Signature header string true "HMAC-SHA256 signature (hex encoded)"
+// @Param X-TicketForge-Timestamp header string true "Unix timestamp in seconds"
+// @Success 200 {object} map[string]string "Webhook processed successfully"
+// @Failure 400 {object} httpresponse.ErrorResponse "Stale timestamp, invalid payload, or payment amount/currency mismatch"
+// @Failure 401 {object} httpresponse.ErrorResponse "Missing or invalid webhook signature"
+// @Failure 404 {object} httpresponse.ErrorResponse "Payment attempt not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Invalid payment state transition"
+// @Failure 413 {object} httpresponse.ErrorResponse "Request body too large"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/webhooks/payment [post]
 func (h *Handler) HandlePaymentWebhook(w http.ResponseWriter, r *http.Request) {
 	// Max bounded request body: 64KB
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64*1024))
