@@ -564,3 +564,138 @@ func (s *Service) GetPaymentAttemptByID(ctx context.Context, idStr string) (sqlc
 
 	return attempt, nil
 }
+
+func textPtr(v pgtype.Text) *string {
+	if !v.Valid {
+		return nil
+	}
+	s := v.String
+	return &s
+}
+
+func uuidPtr(v pgtype.UUID) *string {
+	if !v.Valid {
+		return nil
+	}
+	s := uuid.UUID(v.Bytes).String()
+	return &s
+}
+
+func timePtr(v pgtype.Timestamptz) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := v.Time
+	return &t
+}
+
+func (s *Service) ListCustomerPayments(ctx context.Context, customerID string) (ListMyPaymentsResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return ListMyPaymentsResponse{}, fmt.Errorf("payment: parse customer ID: %w", err)
+	}
+
+	rows, err := s.repository.ListPaymentAttemptsByCustomer(ctx, pgtype.UUID{Bytes: customerUUID, Valid: true})
+	if err != nil {
+		return ListMyPaymentsResponse{}, fmt.Errorf("payment: list customer payments: %w", err)
+	}
+
+	items := make([]PaymentAttemptItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, PaymentAttemptItem{
+			ID:                        uuid.UUID(r.ID.Bytes).String(),
+			ReservationID:             uuid.UUID(r.ReservationID.Bytes).String(),
+			EventID:                   uuid.UUID(r.EventID.Bytes).String(),
+			EventTitle:                r.EventTitle,
+			AmountMinor:               r.AmountMinor,
+			Currency:                  r.Currency,
+			Status:                    r.Status,
+			Provider:                  r.Provider,
+			ProviderReference:         textPtr(r.ProviderReference),
+			ProviderCheckoutSessionID: textPtr(r.ProviderCheckoutSessionID),
+			CheckoutURL:               textPtr(r.CheckoutUrl),
+			FailureReason:             textPtr(r.FailureReason),
+			ExpiresAt:                 timePtr(r.ExpiresAt),
+			AttemptedAt:               r.AttemptedAt.Time,
+			CompletedAt:               timePtr(r.CompletedAt),
+		})
+	}
+
+	return ListMyPaymentsResponse{Payments: items}, nil
+}
+
+func (s *Service) GetCustomerPayment(ctx context.Context, customerID, paymentID string) (GetPaymentResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return GetPaymentResponse{}, fmt.Errorf("payment: parse customer ID: %w", err)
+	}
+	attemptUUID, err := uuid.Parse(paymentID)
+	if err != nil {
+		return GetPaymentResponse{}, ErrPaymentAttemptNotFound
+	}
+
+	r, err := s.repository.GetPaymentAttemptByIDForCustomer(
+		ctx,
+		pgtype.UUID{Bytes: attemptUUID, Valid: true},
+		pgtype.UUID{Bytes: customerUUID, Valid: true},
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return GetPaymentResponse{}, ErrPaymentAttemptNotFound
+		}
+		return GetPaymentResponse{}, fmt.Errorf("payment: get customer payment: %w", err)
+	}
+
+	return GetPaymentResponse{
+		Payment: PaymentAttemptItem{
+			ID:                        uuid.UUID(r.ID.Bytes).String(),
+			ReservationID:             uuid.UUID(r.ReservationID.Bytes).String(),
+			EventID:                   uuid.UUID(r.EventID.Bytes).String(),
+			EventTitle:                r.EventTitle,
+			AmountMinor:               r.AmountMinor,
+			Currency:                  r.Currency,
+			Status:                    r.Status,
+			Provider:                  r.Provider,
+			ProviderReference:         textPtr(r.ProviderReference),
+			ProviderCheckoutSessionID: textPtr(r.ProviderCheckoutSessionID),
+			CheckoutURL:               textPtr(r.CheckoutUrl),
+			FailureReason:             textPtr(r.FailureReason),
+			ExpiresAt:                 timePtr(r.ExpiresAt),
+			AttemptedAt:               r.AttemptedAt.Time,
+			CompletedAt:               timePtr(r.CompletedAt),
+		},
+	}, nil
+}
+
+func (s *Service) ListCustomerRefunds(ctx context.Context, customerID string) (ListMyRefundsResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return ListMyRefundsResponse{}, fmt.Errorf("payment: parse customer ID: %w", err)
+	}
+
+	rows, err := s.repository.ListRefundsByCustomer(ctx, pgtype.UUID{Bytes: customerUUID, Valid: true})
+	if err != nil {
+		return ListMyRefundsResponse{}, fmt.Errorf("payment: list customer refunds: %w", err)
+	}
+
+	items := make([]RefundItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, RefundItem{
+			ID:                      uuid.UUID(r.ID.Bytes).String(),
+			BookingID:               uuidPtr(r.BookingID),
+			ReservationID:           uuid.UUID(r.ReservationID.Bytes).String(),
+			PaymentAttemptID:        uuid.UUID(r.PaymentAttemptID.Bytes).String(),
+			EventID:                 uuid.UUID(r.EventID.Bytes).String(),
+			EventTitle:              r.EventTitle,
+			AmountMinor:             r.AmountMinor,
+			Currency:                r.Currency,
+			Status:                  r.Status,
+			ProviderRefundReference: textPtr(r.ProviderRefundReference),
+			FailureReason:           textPtr(r.FailureReason),
+			CreatedAt:               r.CreatedAt.Time,
+			CompletedAt:             timePtr(r.CompletedAt),
+		})
+	}
+
+	return ListMyRefundsResponse{Refunds: items}, nil
+}

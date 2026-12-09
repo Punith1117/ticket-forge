@@ -249,3 +249,56 @@ func (r *Repository) GetEventCancellationSummary(
 
 	return summary, nil
 }
+
+func (r *Repository) ListPublicEvents(
+	ctx context.Context,
+	params sqlc.ListPublicEventsParams,
+) ([]sqlc.ListPublicEventsRow, error) {
+	return sqlc.New(r.pool).ListPublicEvents(ctx, params)
+}
+
+func (r *Repository) GetPublicEventByID(
+	ctx context.Context,
+	eventID pgtype.UUID,
+) (sqlc.GetPublicEventByIDRow, error) {
+	return sqlc.New(r.pool).GetPublicEventByID(ctx, eventID)
+}
+
+func (r *Repository) ListEventTicketCategoriesWithAvailability(
+	ctx context.Context,
+	eventID pgtype.UUID,
+) ([]sqlc.ListEventTicketCategoriesWithAvailabilityRow, error) {
+	return sqlc.New(r.pool).ListEventTicketCategoriesWithAvailability(ctx, eventID)
+}
+
+func (r *Repository) GetEventAvailabilitySummary(
+	ctx context.Context,
+	eventID pgtype.UUID,
+) (sqlc.GetEventAvailabilitySummaryRow, error) {
+	return sqlc.New(r.pool).GetEventAvailabilitySummary(ctx, eventID)
+}
+
+func (r *Repository) ListEventsByOrganizerProfile(
+	ctx context.Context,
+	organizerProfileID pgtype.UUID,
+) ([]sqlc.ListEventsByOrganizerProfileRow, error) {
+	return sqlc.New(r.pool).ListEventsByOrganizerProfile(ctx, organizerProfileID)
+}
+
+func (r *Repository) GetEventForOrganizer(
+	ctx context.Context,
+	eventID pgtype.UUID,
+	organizerProfileID pgtype.UUID,
+) (sqlc.GetEventForOrganizerRow, error) {
+	return sqlc.New(r.pool).GetEventForOrganizer(ctx, sqlc.GetEventForOrganizerParams{
+		ID:                 eventID,
+		OrganizerProfileID: organizerProfileID,
+	})
+}
+
+func (r *Repository) ListTicketCategoriesWithInventoryForEvent(
+	ctx context.Context,
+	eventID pgtype.UUID,
+) ([]sqlc.ListTicketCategoriesWithInventoryForEventRow, error) {
+	return sqlc.New(r.pool).ListTicketCategoriesWithInventoryForEvent(ctx, eventID)
+}

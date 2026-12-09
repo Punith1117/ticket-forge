@@ -645,3 +645,145 @@ func timePtr(v pgtype.Timestamptz) *time.Time {
 	t := v.Time
 	return &t
 }
+
+func (s *Service) ListCustomerReservations(ctx context.Context, customerID string) (ListMyReservationsResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return ListMyReservationsResponse{}, fmt.Errorf("booking: parse customer ID: %w", err)
+	}
+
+	rows, err := s.repository.ListReservationsByCustomer(ctx, pgtype.UUID{Bytes: customerUUID, Valid: true})
+	if err != nil {
+		return ListMyReservationsResponse{}, fmt.Errorf("booking: list customer reservations: %w", err)
+	}
+
+	items := make([]MyReservationItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, MyReservationItem{
+			ID:                 uuid.UUID(r.ID.Bytes).String(),
+			EventID:            uuid.UUID(r.EventID.Bytes).String(),
+			EventTitle:         r.EventTitle,
+			EventStatus:        r.EventStatus,
+			EventStartsAt:      r.EventStartsAt.Time,
+			EventEndsAt:        r.EventEndsAt.Time,
+			TicketCategoryID:   uuid.UUID(r.TicketCategoryID.Bytes).String(),
+			TicketCategoryName: r.TicketCategoryName,
+			Quantity:           r.Quantity,
+			UnitPriceMinor:     r.UnitPriceMinor,
+			TotalPriceMinor:    r.TotalPriceMinor,
+			Currency:           r.Currency,
+			Status:             r.Status,
+			CancellationReason: textPtr(r.CancellationReason),
+			ExpiresAt:          r.ExpiresAt.Time,
+			CreatedAt:          r.CreatedAt.Time,
+			UpdatedAt:          r.UpdatedAt.Time,
+		})
+	}
+
+	return ListMyReservationsResponse{Reservations: items}, nil
+}
+
+func (s *Service) ListCustomerBookings(ctx context.Context, customerID, statusFilter string) (ListMyBookingsResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return ListMyBookingsResponse{}, fmt.Errorf("booking: parse customer ID: %w", err)
+	}
+
+	var statusParam pgtype.Text
+	trimmed := strings.TrimSpace(statusFilter)
+	switch trimmed {
+	case "":
+		statusParam = pgtype.Text{String: "confirmed", Valid: true}
+	case "confirmed", "cancelled":
+		statusParam = pgtype.Text{String: trimmed, Valid: true}
+	case "all":
+		statusParam = pgtype.Text{}
+	default:
+		return ListMyBookingsResponse{}, ErrInvalidBookingStatusFilter
+	}
+
+	rows, err := s.repository.ListBookingsByCustomer(ctx, pgtype.UUID{Bytes: customerUUID, Valid: true}, statusParam)
+	if err != nil {
+		return ListMyBookingsResponse{}, fmt.Errorf("booking: list customer bookings: %w", err)
+	}
+
+	items := make([]CustomerBookingItem, 0, len(rows))
+	for _, b := range rows {
+		items = append(items, toCustomerBookingItem(
+			b.ID, b.ReservationID, b.PaymentAttemptID,
+			b.EventID, b.EventTitle, b.EventStatus, b.EventStartsAt, b.EventEndsAt,
+			b.VenueID, b.VenueName, b.VenueCity,
+			b.TicketCategoryID, b.TicketCategoryName,
+			b.Quantity, b.UnitPriceMinor, b.TotalPriceMinor, b.Currency, b.Status,
+			b.ConfirmedAt, b.CreatedAt,
+		))
+	}
+
+	return ListMyBookingsResponse{Bookings: items}, nil
+}
+
+func (s *Service) GetCustomerBooking(ctx context.Context, customerID, bookingID string) (GetBookingResponse, error) {
+	customerUUID, err := uuid.Parse(customerID)
+	if err != nil {
+		return GetBookingResponse{}, fmt.Errorf("booking: parse customer ID: %w", err)
+	}
+	bookingUUID, err := uuid.Parse(strings.TrimSpace(bookingID))
+	if err != nil {
+		return GetBookingResponse{}, ErrInvalidBookingID
+	}
+
+	b, err := s.repository.GetBookingByIDForCustomer(
+		ctx,
+		pgtype.UUID{Bytes: bookingUUID, Valid: true},
+		pgtype.UUID{Bytes: customerUUID, Valid: true},
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return GetBookingResponse{}, ErrBookingNotFound
+		}
+		return GetBookingResponse{}, fmt.Errorf("booking: get customer booking: %w", err)
+	}
+
+	return GetBookingResponse{
+		Booking: toCustomerBookingItem(
+			b.ID, b.ReservationID, b.PaymentAttemptID,
+			b.EventID, b.EventTitle, b.EventStatus, b.EventStartsAt, b.EventEndsAt,
+			b.VenueID, b.VenueName, b.VenueCity,
+			b.TicketCategoryID, b.TicketCategoryName,
+			b.Quantity, b.UnitPriceMinor, b.TotalPriceMinor, b.Currency, b.Status,
+			b.ConfirmedAt, b.CreatedAt,
+		),
+	}, nil
+}
+
+func toCustomerBookingItem(
+	id, reservationID, paymentAttemptID pgtype.UUID,
+	eventID pgtype.UUID, eventTitle, eventStatus string, eventStartsAt, eventEndsAt pgtype.Timestamptz,
+	venueID pgtype.UUID, venueName, venueCity string,
+	ticketCategoryID pgtype.UUID, ticketCategoryName string,
+	quantity int32, unitPriceMinor, totalPriceMinor int64, currency, status string,
+	confirmedAt, createdAt pgtype.Timestamptz,
+) CustomerBookingItem {
+	return CustomerBookingItem{
+		ID:                 uuid.UUID(id.Bytes).String(),
+		ReservationID:      uuid.UUID(reservationID.Bytes).String(),
+		PaymentAttemptID:   uuid.UUID(paymentAttemptID.Bytes).String(),
+		EventID:            uuid.UUID(eventID.Bytes).String(),
+		EventTitle:         eventTitle,
+		EventStatus:        eventStatus,
+		EventStartsAt:      eventStartsAt.Time,
+		EventEndsAt:        eventEndsAt.Time,
+		VenueID:            uuid.UUID(venueID.Bytes).String(),
+		VenueName:          venueName,
+		VenueCity:          venueCity,
+		TicketCategoryID:   uuid.UUID(ticketCategoryID.Bytes).String(),
+		TicketCategoryName: ticketCategoryName,
+		Quantity:           quantity,
+		UnitPriceMinor:     unitPriceMinor,
+		TotalPriceMinor:    totalPriceMinor,
+		Currency:           currency,
+		Status:             status,
+		ConfirmedAt:        confirmedAt.Time,
+		CreatedAt:          createdAt.Time,
+	}
+}

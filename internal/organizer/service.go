@@ -103,3 +103,51 @@ func (s *Service) GetProfileByUserID(
 
 	return profile, nil
 }
+
+// GetPublicOrganizer retrieves a public active organizer profile by ID.
+func (s *Service) GetPublicOrganizer(ctx context.Context, organizerID string) (sqlc.GetPublicOrganizerByIDRow, error) {
+	id, err := uuid.Parse(organizerID)
+	if err != nil {
+		return sqlc.GetPublicOrganizerByIDRow{}, ErrProfileNotFound
+	}
+
+	var dbID pgtype.UUID
+	copy(dbID.Bytes[:], id[:])
+	dbID.Valid = true
+
+	org, err := s.queries.GetPublicOrganizerByID(ctx, dbID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.GetPublicOrganizerByIDRow{}, ErrProfileNotFound
+		}
+		return sqlc.GetPublicOrganizerByIDRow{}, fmt.Errorf("organizer: failed to retrieve public organizer: %w", err)
+	}
+
+	return org, nil
+}
+
+// ListPublicOrganizerEvents lists active events for a public active organizer.
+func (s *Service) ListPublicOrganizerEvents(ctx context.Context, organizerID string) ([]sqlc.ListPublicEventsByOrganizerRow, error) {
+	id, err := uuid.Parse(organizerID)
+	if err != nil {
+		return nil, ErrProfileNotFound
+	}
+
+	var dbID pgtype.UUID
+	copy(dbID.Bytes[:], id[:])
+	dbID.Valid = true
+
+	if _, err := s.queries.GetPublicOrganizerByID(ctx, dbID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrProfileNotFound
+		}
+		return nil, fmt.Errorf("organizer: failed to verify organizer: %w", err)
+	}
+
+	rows, err := s.queries.ListPublicEventsByOrganizer(ctx, dbID)
+	if err != nil {
+		return nil, fmt.Errorf("organizer: failed to list organizer events: %w", err)
+	}
+
+	return rows, nil
+}

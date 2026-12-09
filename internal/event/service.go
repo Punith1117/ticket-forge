@@ -662,3 +662,309 @@ func isActiveEventUniqueViolation(err error) bool {
 		pgErr.Code == "23505" &&
 		pgErr.ConstraintName == "uq_events_active_venue_booking"
 }
+
+func (s *Service) ListPublicEvents(ctx context.Context, filter PublicEventsFilter) (ListPublicEventsResponse, error) {
+	var params sqlc.ListPublicEventsParams
+
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		params.Query = pgtype.Text{String: q, Valid: true}
+	}
+	if city := strings.TrimSpace(filter.City); city != "" {
+		params.City = pgtype.Text{String: city, Valid: true}
+	}
+	if venueID := strings.TrimSpace(filter.VenueID); venueID != "" {
+		parsed, err := uuid.Parse(venueID)
+		if err != nil {
+			return ListPublicEventsResponse{}, ErrInvalidRequest
+		}
+		params.VenueID = pgtype.UUID{Bytes: parsed, Valid: true}
+	}
+	if orgID := strings.TrimSpace(filter.OrganizerID); orgID != "" {
+		parsed, err := uuid.Parse(orgID)
+		if err != nil {
+			return ListPublicEventsResponse{}, ErrInvalidRequest
+		}
+		params.OrganizerID = pgtype.UUID{Bytes: parsed, Valid: true}
+	}
+	if filter.StartsAfter != nil {
+		params.StartsAfter = pgtype.Timestamptz{Time: filter.StartsAfter.UTC(), Valid: true}
+	}
+	if filter.StartsBefore != nil {
+		params.StartsBefore = pgtype.Timestamptz{Time: filter.StartsBefore.UTC(), Valid: true}
+	}
+	if bs := strings.TrimSpace(filter.BookingStatus); bs != "" {
+		if bs != bookingStatusOpen && bs != bookingStatusPaused {
+			return ListPublicEventsResponse{}, ErrInvalidBookingStatus
+		}
+		params.BookingStatus = pgtype.Text{String: bs, Valid: true}
+	}
+	if sort := strings.TrimSpace(filter.Sort); sort != "" {
+		switch sort {
+		case "starts_at_asc", "starts_at_desc", "created_at_desc":
+			params.Sort = pgtype.Text{String: sort, Valid: true}
+		default:
+			return ListPublicEventsResponse{}, ErrInvalidRequest
+		}
+	}
+
+	rows, err := s.repository.ListPublicEvents(ctx, params)
+	if err != nil {
+		return ListPublicEventsResponse{}, fmt.Errorf("event: list public events: %w", err)
+	}
+
+	events := make([]PublicEventResponse, 0, len(rows))
+	for _, r := range rows {
+		events = append(events, PublicEventResponse{
+			ID:            uuid.UUID(r.ID.Bytes).String(),
+			Title:         r.Title,
+			Description:   r.Description,
+			Status:        r.Status,
+			BookingStatus: r.BookingStatus,
+			StartsAt:      r.StartsAt.Time,
+			EndsAt:        r.EndsAt.Time,
+			Venue: PublicEventVenueSummary{
+				ID:       uuid.UUID(r.VenueID.Bytes).String(),
+				Name:     r.VenueName,
+				Slug:     r.VenueSlug,
+				City:     r.VenueCity,
+				State:    r.VenueState,
+				Timezone: r.VenueTimezone,
+			},
+			Organizer: PublicEventOrganizerSummary{
+				ID:          uuid.UUID(r.OrganizerID.Bytes).String(),
+				DisplayName: r.OrganizerDisplayName,
+			},
+			CreatedAt: r.CreatedAt.Time,
+			UpdatedAt: r.UpdatedAt.Time,
+		})
+	}
+
+	return ListPublicEventsResponse{Events: events}, nil
+}
+
+func (s *Service) GetPublicEvent(ctx context.Context, eventID string) (GetPublicEventResponse, error) {
+	parsedID, err := uuid.Parse(strings.TrimSpace(eventID))
+	if err != nil {
+		return GetPublicEventResponse{}, ErrEventNotFound
+	}
+
+	r, err := s.repository.GetPublicEventByID(ctx, pgtype.UUID{Bytes: parsedID, Valid: true})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return GetPublicEventResponse{}, ErrEventNotFound
+		}
+		return GetPublicEventResponse{}, fmt.Errorf("event: get public event: %w", err)
+	}
+
+	return GetPublicEventResponse{
+		Event: PublicEventResponse{
+			ID:            uuid.UUID(r.ID.Bytes).String(),
+			Title:         r.Title,
+			Description:   r.Description,
+			Status:        r.Status,
+			BookingStatus: r.BookingStatus,
+			StartsAt:      r.StartsAt.Time,
+			EndsAt:        r.EndsAt.Time,
+			Venue: PublicEventVenueSummary{
+				ID:            uuid.UUID(r.VenueID.Bytes).String(),
+				Name:          r.VenueName,
+				Slug:          r.VenueSlug,
+				StreetAddress: r.VenueStreetAddress,
+				City:          r.VenueCity,
+				State:         r.VenueState,
+				PostalCode:    r.VenuePostalCode,
+				Timezone:      r.VenueTimezone,
+			},
+			Organizer: PublicEventOrganizerSummary{
+				ID:          uuid.UUID(r.OrganizerID.Bytes).String(),
+				DisplayName: r.OrganizerDisplayName,
+			},
+			CreatedAt: r.CreatedAt.Time,
+			UpdatedAt: r.UpdatedAt.Time,
+		},
+	}, nil
+}
+
+func (s *Service) ListEventTicketCategories(ctx context.Context, eventID string) (ListTicketCategoriesResponse, error) {
+	parsedID, err := uuid.Parse(strings.TrimSpace(eventID))
+	if err != nil {
+		return ListTicketCategoriesResponse{}, ErrEventNotFound
+	}
+
+	eventPGID := pgtype.UUID{Bytes: parsedID, Valid: true}
+	if _, err := s.repository.GetPublicEventByID(ctx, eventPGID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ListTicketCategoriesResponse{}, ErrEventNotFound
+		}
+		return ListTicketCategoriesResponse{}, fmt.Errorf("event: verify event for ticket categories: %w", err)
+	}
+
+	rows, err := s.repository.ListEventTicketCategoriesWithAvailability(ctx, eventPGID)
+	if err != nil {
+		return ListTicketCategoriesResponse{}, fmt.Errorf("event: list ticket categories: %w", err)
+	}
+
+	categories := make([]TicketCategoryAvailabilityResponse, 0, len(rows))
+	for _, tc := range rows {
+		categories = append(categories, TicketCategoryAvailabilityResponse{
+			ID:                uuid.UUID(tc.ID.Bytes).String(),
+			EventID:           uuid.UUID(tc.EventID.Bytes).String(),
+			Name:              tc.Name,
+			PriceMinor:        tc.PriceMinor,
+			Currency:          tc.Currency,
+			Capacity:          tc.Capacity,
+			ReservedQuantity:  tc.ReservedQuantity,
+			SoldQuantity:      tc.SoldQuantity,
+			AvailableQuantity: tc.AvailableQuantity,
+			IsActive:          tc.IsActive,
+			CreatedAt:         tc.CreatedAt.Time,
+			UpdatedAt:         tc.UpdatedAt.Time,
+		})
+	}
+
+	return ListTicketCategoriesResponse{
+		EventID:          parsedID.String(),
+		TicketCategories: categories,
+	}, nil
+}
+
+func (s *Service) GetEventAvailability(ctx context.Context, eventID string) (EventAvailabilityResponse, error) {
+	parsedID, err := uuid.Parse(strings.TrimSpace(eventID))
+	if err != nil {
+		return EventAvailabilityResponse{}, ErrEventNotFound
+	}
+
+	summary, err := s.repository.GetEventAvailabilitySummary(ctx, pgtype.UUID{Bytes: parsedID, Valid: true})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return EventAvailabilityResponse{}, ErrEventNotFound
+		}
+		return EventAvailabilityResponse{}, fmt.Errorf("event: get event availability: %w", err)
+	}
+
+	effective := "available"
+	isBookable := true
+
+	switch {
+	case !summary.EndsAt.Time.After(time.Now()):
+		effective = "ended"
+		isBookable = false
+	case summary.BookingStatus == bookingStatusPaused:
+		effective = "paused"
+		isBookable = false
+	case summary.TotalAvailable <= 0:
+		effective = "sold_out"
+		isBookable = false
+	}
+
+	return EventAvailabilityResponse{
+		EventID:               uuid.UUID(summary.EventID.Bytes).String(),
+		Status:                summary.Status,
+		BookingStatus:         summary.BookingStatus,
+		EffectiveAvailability: effective,
+		IsBookable:            isBookable,
+		TotalCapacity:         summary.TotalCapacity,
+		TotalReserved:         summary.TotalReserved,
+		TotalSold:             summary.TotalSold,
+		TotalAvailable:        summary.TotalAvailable,
+	}, nil
+}
+
+func (s *Service) ListOrganizerEvents(ctx context.Context, organizerProfileID string) (ListMyEventsResponse, error) {
+	parsedOrgID, err := uuid.Parse(strings.TrimSpace(organizerProfileID))
+	if err != nil {
+		return ListMyEventsResponse{}, fmt.Errorf("event: invalid organizer profile ID: %w", err)
+	}
+
+	rows, err := s.repository.ListEventsByOrganizerProfile(ctx, pgtype.UUID{Bytes: parsedOrgID, Valid: true})
+	if err != nil {
+		return ListMyEventsResponse{}, fmt.Errorf("event: list organizer events: %w", err)
+	}
+
+	events := make([]MyEventSummary, 0, len(rows))
+	for _, r := range rows {
+		events = append(events, MyEventSummary{
+			ID:                 uuid.UUID(r.ID.Bytes).String(),
+			OrganizerProfileID: uuid.UUID(r.OrganizerProfileID.Bytes).String(),
+			VenueBookingID:     uuid.UUID(r.VenueBookingID.Bytes).String(),
+			VenueID:            uuid.UUID(r.VenueID.Bytes).String(),
+			VenueName:          r.VenueName,
+			VenueCity:          r.VenueCity,
+			Title:              r.Title,
+			Description:        r.Description,
+			Status:             r.Status,
+			BookingStatus:      r.BookingStatus,
+			StartsAt:           r.StartsAt.Time,
+			EndsAt:             r.EndsAt.Time,
+			CreatedAt:          r.CreatedAt.Time,
+			UpdatedAt:          r.UpdatedAt.Time,
+		})
+	}
+
+	return ListMyEventsResponse{Events: events}, nil
+}
+
+func (s *Service) GetOrganizerEvent(ctx context.Context, organizerProfileID, eventID string) (MyEventDetailResponse, error) {
+	parsedOrgID, err := uuid.Parse(strings.TrimSpace(organizerProfileID))
+	if err != nil {
+		return MyEventDetailResponse{}, fmt.Errorf("event: invalid organizer profile ID: %w", err)
+	}
+	parsedEventID, err := uuid.Parse(strings.TrimSpace(eventID))
+	if err != nil {
+		return MyEventDetailResponse{}, ErrEventNotFound
+	}
+
+	eventPGID := pgtype.UUID{Bytes: parsedEventID, Valid: true}
+	orgPGID := pgtype.UUID{Bytes: parsedOrgID, Valid: true}
+
+	r, err := s.repository.GetEventForOrganizer(ctx, eventPGID, orgPGID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return MyEventDetailResponse{}, ErrEventNotFound
+		}
+		return MyEventDetailResponse{}, fmt.Errorf("event: get organizer event: %w", err)
+	}
+
+	tcRows, err := s.repository.ListTicketCategoriesWithInventoryForEvent(ctx, eventPGID)
+	if err != nil {
+		return MyEventDetailResponse{}, fmt.Errorf("event: list organizer event ticket categories: %w", err)
+	}
+
+	categories := make([]TicketCategoryAvailabilityResponse, 0, len(tcRows))
+	for _, tc := range tcRows {
+		categories = append(categories, TicketCategoryAvailabilityResponse{
+			ID:                uuid.UUID(tc.ID.Bytes).String(),
+			EventID:           uuid.UUID(tc.EventID.Bytes).String(),
+			Name:              tc.Name,
+			PriceMinor:        tc.PriceMinor,
+			Currency:          tc.Currency,
+			Capacity:          tc.Capacity,
+			ReservedQuantity:  tc.ReservedQuantity,
+			SoldQuantity:      tc.SoldQuantity,
+			AvailableQuantity: tc.AvailableQuantity,
+			IsActive:          tc.IsActive,
+			CreatedAt:         tc.CreatedAt.Time,
+			UpdatedAt:         tc.UpdatedAt.Time,
+		})
+	}
+
+	return MyEventDetailResponse{
+		Event: MyEventSummary{
+			ID:                 uuid.UUID(r.ID.Bytes).String(),
+			OrganizerProfileID: uuid.UUID(r.OrganizerProfileID.Bytes).String(),
+			VenueBookingID:     uuid.UUID(r.VenueBookingID.Bytes).String(),
+			VenueID:            uuid.UUID(r.VenueID.Bytes).String(),
+			VenueName:          r.VenueName,
+			VenueCity:          r.VenueCity,
+			Title:              r.Title,
+			Description:        r.Description,
+			Status:             r.Status,
+			BookingStatus:      r.BookingStatus,
+			StartsAt:           r.StartsAt.Time,
+			EndsAt:             r.EndsAt.Time,
+			CreatedAt:          r.CreatedAt.Time,
+			UpdatedAt:          r.UpdatedAt.Time,
+		},
+		TicketCategories: categories,
+	}, nil
+}

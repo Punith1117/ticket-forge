@@ -22,6 +22,7 @@ import (
 	"github.com/Punith1117/ticket-forge/internal/payment/simulator"
 	"github.com/Punith1117/ticket-forge/internal/ratelimit"
 	"github.com/Punith1117/ticket-forge/internal/security"
+	"github.com/Punith1117/ticket-forge/internal/venue"
 	"github.com/Punith1117/ticket-forge/internal/venuebooking"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -150,6 +151,15 @@ func main() {
 
 	organizerHandler := organizer.NewHandler(organizerService, logger)
 
+	// Venue Service & Handler
+	venueService, err := venue.NewService(pool)
+	if err != nil {
+		logger.Error("Failed to initialize venue service", "error", err)
+		os.Exit(1)
+	}
+
+	venueHandler := venue.NewHandler(venueService, logger)
+
 	// Venue Booking Service & Handler
 	venueBookingService, err := venuebooking.NewService(pool)
 	if err != nil {
@@ -215,6 +225,7 @@ func main() {
 
 	authHandler.RegisterRoutes(mux)
 	organizerHandler.RegisterRoutes(mux, authHandler)
+	venueHandler.RegisterRoutes(mux)
 	venueBookingHandler.RegisterRoutes(mux, authHandler)
 	eventHandler.RegisterRoutes(mux, authHandler)
 	bookingHandler.RegisterRoutes(mux, authHandler)

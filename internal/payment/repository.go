@@ -372,3 +372,28 @@ func (r *Repository) RetryFailedRefund(ctx context.Context, id pgtype.UUID) (sql
 	}
 	return refund, nil
 }
+
+func (r *Repository) ListPaymentAttemptsByCustomer(
+	ctx context.Context,
+	customerID pgtype.UUID,
+) ([]sqlc.ListPaymentAttemptsByCustomerRow, error) {
+	return sqlc.New(r.pool).ListPaymentAttemptsByCustomer(ctx, customerID)
+}
+
+func (r *Repository) GetPaymentAttemptByIDForCustomer(
+	ctx context.Context,
+	attemptID pgtype.UUID,
+	customerID pgtype.UUID,
+) (sqlc.GetPaymentAttemptByIDForCustomerRow, error) {
+	return sqlc.New(r.pool).GetPaymentAttemptByIDForCustomer(ctx, sqlc.GetPaymentAttemptByIDForCustomerParams{
+		ID:         attemptID,
+		CustomerID: customerID,
+	})
+}
+
+func (r *Repository) ListRefundsByCustomer(
+	ctx context.Context,
+	customerID pgtype.UUID,
+) ([]sqlc.ListRefundsByCustomerRow, error) {
+	return sqlc.New(r.pool).ListRefundsByCustomer(ctx, customerID)
+}

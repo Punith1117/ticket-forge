@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/auth"
 	"github.com/Punith1117/ticket-forge/internal/httpresponse"
@@ -39,6 +41,30 @@ func (h *Handler) RegisterRoutes(
 	mux *http.ServeMux,
 	authHandler *auth.Handler,
 ) {
+	mux.HandleFunc(
+		"GET /api/v1/events",
+		h.ListPublicEvents,
+	)
+	mux.HandleFunc(
+		"GET /api/v1/events/{id}",
+		h.GetPublicEvent,
+	)
+	mux.HandleFunc(
+		"GET /api/v1/events/{id}/ticket-categories",
+		h.ListEventTicketCategories,
+	)
+	mux.HandleFunc(
+		"GET /api/v1/events/{id}/availability",
+		h.GetEventAvailability,
+	)
+	mux.HandleFunc(
+		"GET /api/v1/me/events",
+		authHandler.RequireAuth(h.ListMyEvents),
+	)
+	mux.HandleFunc(
+		"GET /api/v1/me/events/{id}",
+		authHandler.RequireAuth(h.GetMyEvent),
+	)
 	mux.HandleFunc(
 		"POST /api/v1/events",
 		authHandler.RequireAuth(h.CreateEvent),
@@ -582,4 +608,213 @@ func (h *Handler) writeError(
 			"error", err,
 		)
 	}
+}
+
+func (h *Handler) writeJSON(w http.ResponseWriter, status int, data any) {
+	if err := httpresponse.WriteJSON(w, status, data); err != nil {
+		h.logger.Error("failed to write HTTP JSON response", "error", err)
+	}
+}
+
+func parseOptionalEventTime(w http.ResponseWriter, r *http.Request, param string) (*time.Time, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get(param))
+	if raw == "" {
+		return nil, true
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		_ = httpresponse.WriteError(w, http.StatusBadRequest, "INVALID_TIMESTAMP", "Query parameter '"+param+"' must be a valid RFC3339 timestamp.")
+		return nil, false
+	}
+	return &t, true
+}
+
+// @Summary Browse and search public events
+// @Description Lists publicly discoverable active events with optional search, location, date-range, and booking-status filters.
+// @Tags Events
+// @Produce json
+// @Param q query string false "Search in event title or description"
+// @Param city query string false "Filter by venue city (case-insensitive)"
+// @Param venue_id query string false "Filter by venue ID"
+// @Param organizer_id query string false "Filter by organizer profile ID"
+// @Param starts_after query string false "Filter events starting at or after this RFC3339 timestamp"
+// @Param starts_before query string false "Filter events starting at or before this RFC3339 timestamp"
+// @Param booking_status query string false "Filter by booking status (open or paused)"
+// @Param sort query string false "Sort order (starts_at_asc, starts_at_desc, created_at_desc)"
+// @Success 200 {object} ListPublicEventsResponse
+// @Failure 400 {object} httpresponse.ErrorResponse "Invalid filter or timestamp"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events [get]
+func (h *Handler) ListPublicEvents(w http.ResponseWriter, r *http.Request) {
+	startsAfter, ok := parseOptionalEventTime(w, r, "starts_after")
+	if !ok {
+		return
+	}
+	startsBefore, ok := parseOptionalEventTime(w, r, "starts_before")
+	if !ok {
+		return
+	}
+
+	q := r.URL.Query()
+	res, err := h.service.ListPublicEvents(r.Context(), PublicEventsFilter{
+		Query:         q.Get("q"),
+		City:          q.Get("city"),
+		VenueID:       q.Get("venue_id"),
+		OrganizerID:   q.Get("organizer_id"),
+		StartsAfter:   startsAfter,
+		StartsBefore:  startsBefore,
+		BookingStatus: q.Get("booking_status"),
+		Sort:          q.Get("sort"),
+	})
+	if err != nil {
+		if h.handleServiceError(w, err) {
+			return
+		}
+		h.logger.Error("failed to list public events", "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+// @Summary Retrieve public event details
+// @Description Returns public details for an active event.
+// @Tags Events
+// @Produce json
+// @Param id path string true "Event ID"
+// @Success 200 {object} GetPublicEventResponse
+// @Failure 404 {object} httpresponse.ErrorResponse "Event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id} [get]
+func (h *Handler) GetPublicEvent(w http.ResponseWriter, r *http.Request) {
+	eventID := r.PathValue("id")
+	res, err := h.service.GetPublicEvent(r.Context(), eventID)
+	if err != nil {
+		if h.handleServiceError(w, err) {
+			return
+		}
+		h.logger.Error("failed to get public event", "event_id", eventID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+// @Summary List event ticket categories
+// @Description Lists active ticket categories and their current inventory availability for a public event.
+// @Tags Events
+// @Produce json
+// @Param id path string true "Event ID"
+// @Success 200 {object} ListTicketCategoriesResponse
+// @Failure 404 {object} httpresponse.ErrorResponse "Event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id}/ticket-categories [get]
+func (h *Handler) ListEventTicketCategories(w http.ResponseWriter, r *http.Request) {
+	eventID := r.PathValue("id")
+	res, err := h.service.ListEventTicketCategories(r.Context(), eventID)
+	if err != nil {
+		if h.handleServiceError(w, err) {
+			return
+		}
+		h.logger.Error("failed to list event ticket categories", "event_id", eventID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+// @Summary Retrieve event booking availability
+// @Description Returns overall booking availability and aggregated ticket counts for a public event.
+// @Tags Events
+// @Produce json
+// @Param id path string true "Event ID"
+// @Success 200 {object} EventAvailabilityResponse
+// @Failure 404 {object} httpresponse.ErrorResponse "Event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/events/{id}/availability [get]
+func (h *Handler) GetEventAvailability(w http.ResponseWriter, r *http.Request) {
+	eventID := r.PathValue("id")
+	res, err := h.service.GetEventAvailability(r.Context(), eventID)
+	if err != nil {
+		if h.handleServiceError(w, err) {
+			return
+		}
+		h.logger.Error("failed to get event availability", "event_id", eventID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+// @Summary List authenticated organizer's events
+// @Description Lists all events created by the authenticated user's organizer profile.
+// @Tags Events
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} ListMyEventsResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me/events [get]
+func (h *Handler) ListMyEvents(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	organizerProfileID, ok := h.getOrganizerProfileID(w, r, authUser.UserID)
+	if !ok {
+		return
+	}
+
+	res, err := h.service.ListOrganizerEvents(r.Context(), organizerProfileID)
+	if err != nil {
+		h.logger.Error("failed to list organizer events", "organizer_profile_id", organizerProfileID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+// @Summary Retrieve authenticated organizer's event details
+// @Description Returns event details and per-category inventory breakdown for an event owned by the authenticated organizer.
+// @Tags Events
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "Event ID"
+// @Success 200 {object} MyEventDetailResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me/events/{id} [get]
+func (h *Handler) GetMyEvent(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	organizerProfileID, ok := h.getOrganizerProfileID(w, r, authUser.UserID)
+	if !ok {
+		return
+	}
+
+	eventID := r.PathValue("id")
+	res, err := h.service.GetOrganizerEvent(r.Context(), organizerProfileID, eventID)
+	if err != nil {
+		if h.handleServiceError(w, err) {
+			return
+		}
+		h.logger.Error("failed to get organizer event", "organizer_profile_id", organizerProfileID, "event_id", eventID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, res)
 }

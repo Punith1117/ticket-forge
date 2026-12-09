@@ -1276,6 +1276,21 @@ func TestPaymentConfirmation_LatePaymentEnqueuesRefund(t *testing.T) {
 	if refundBookingID != nil {
 		t.Errorf("expected refund booking_id to be NULL, got %v", *refundBookingID)
 	}
+
+	// 8. ListCustomerRefunds must include this refund even though booking_id is NULL
+	refundsResp, err := f.paymentService.ListCustomerRefunds(ctx, f.customerID)
+	if err != nil {
+		t.Fatalf("ListCustomerRefunds failed: %v", err)
+	}
+	if len(refundsResp.Refunds) != 1 {
+		t.Fatalf("expected 1 refund in ListCustomerRefunds, got %d", len(refundsResp.Refunds))
+	}
+	if refundsResp.Refunds[0].ID != refundID {
+		t.Errorf("expected refund ID %s, got %s", refundID, refundsResp.Refunds[0].ID)
+	}
+	if refundsResp.Refunds[0].BookingID != nil {
+		t.Errorf("expected BookingID to be nil, got %v", *refundsResp.Refunds[0].BookingID)
+	}
 }
 
 func TestPaymentConfirmation_CancelledEventEnqueuesRefund(t *testing.T) {

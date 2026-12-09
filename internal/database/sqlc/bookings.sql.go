@@ -122,6 +122,98 @@ func (q *Queries) GetBookingByID(ctx context.Context, id pgtype.UUID) (Booking, 
 	return i, err
 }
 
+const getBookingByIDForCustomer = `-- name: GetBookingByIDForCustomer :one
+SELECT
+    b.id,
+    b.reservation_id,
+    b.payment_attempt_id,
+    b.customer_id,
+    b.quantity,
+    b.unit_price_minor,
+    b.total_price_minor,
+    b.currency,
+    b.status,
+    b.confirmed_at,
+    b.created_at,
+    tc.id AS ticket_category_id,
+    tc.name AS ticket_category_name,
+    e.id AS event_id,
+    e.title AS event_title,
+    e.status AS event_status,
+    vb.starts_at AS event_starts_at,
+    vb.ends_at AS event_ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.city AS venue_city
+FROM bookings b
+JOIN reservations r ON r.id = b.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+WHERE b.id = $1
+  AND b.customer_id = $2
+LIMIT 1
+`
+
+type GetBookingByIDForCustomerParams struct {
+	ID         pgtype.UUID `db:"id" json:"id"`
+	CustomerID pgtype.UUID `db:"customer_id" json:"customer_id"`
+}
+
+type GetBookingByIDForCustomerRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	ReservationID      pgtype.UUID        `db:"reservation_id" json:"reservation_id"`
+	PaymentAttemptID   pgtype.UUID        `db:"payment_attempt_id" json:"payment_attempt_id"`
+	CustomerID         pgtype.UUID        `db:"customer_id" json:"customer_id"`
+	Quantity           int32              `db:"quantity" json:"quantity"`
+	UnitPriceMinor     int64              `db:"unit_price_minor" json:"unit_price_minor"`
+	TotalPriceMinor    int64              `db:"total_price_minor" json:"total_price_minor"`
+	Currency           string             `db:"currency" json:"currency"`
+	Status             string             `db:"status" json:"status"`
+	ConfirmedAt        pgtype.Timestamptz `db:"confirmed_at" json:"confirmed_at"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TicketCategoryID   pgtype.UUID        `db:"ticket_category_id" json:"ticket_category_id"`
+	TicketCategoryName string             `db:"ticket_category_name" json:"ticket_category_name"`
+	EventID            pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle         string             `db:"event_title" json:"event_title"`
+	EventStatus        string             `db:"event_status" json:"event_status"`
+	EventStartsAt      pgtype.Timestamptz `db:"event_starts_at" json:"event_starts_at"`
+	EventEndsAt        pgtype.Timestamptz `db:"event_ends_at" json:"event_ends_at"`
+	VenueID            pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName          string             `db:"venue_name" json:"venue_name"`
+	VenueCity          string             `db:"venue_city" json:"venue_city"`
+}
+
+func (q *Queries) GetBookingByIDForCustomer(ctx context.Context, arg GetBookingByIDForCustomerParams) (GetBookingByIDForCustomerRow, error) {
+	row := q.db.QueryRow(ctx, getBookingByIDForCustomer, arg.ID, arg.CustomerID)
+	var i GetBookingByIDForCustomerRow
+	err := row.Scan(
+		&i.ID,
+		&i.ReservationID,
+		&i.PaymentAttemptID,
+		&i.CustomerID,
+		&i.Quantity,
+		&i.UnitPriceMinor,
+		&i.TotalPriceMinor,
+		&i.Currency,
+		&i.Status,
+		&i.ConfirmedAt,
+		&i.CreatedAt,
+		&i.TicketCategoryID,
+		&i.TicketCategoryName,
+		&i.EventID,
+		&i.EventTitle,
+		&i.EventStatus,
+		&i.EventStartsAt,
+		&i.EventEndsAt,
+		&i.VenueID,
+		&i.VenueName,
+		&i.VenueCity,
+	)
+	return i, err
+}
+
 const getBookingByReservationID = `-- name: GetBookingByReservationID :one
 SELECT id, reservation_id, customer_id, quantity, unit_price_minor, total_price_minor, currency, status, confirmed_at, created_at, payment_attempt_id
 FROM bookings
@@ -196,6 +288,111 @@ func (q *Queries) GetConfirmedBookingsForEventBatch(ctx context.Context, arg Get
 			&i.CustomerID,
 			&i.TotalPriceMinor,
 			&i.Currency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBookingsByCustomer = `-- name: ListBookingsByCustomer :many
+SELECT
+    b.id,
+    b.reservation_id,
+    b.payment_attempt_id,
+    b.customer_id,
+    b.quantity,
+    b.unit_price_minor,
+    b.total_price_minor,
+    b.currency,
+    b.status,
+    b.confirmed_at,
+    b.created_at,
+    tc.id AS ticket_category_id,
+    tc.name AS ticket_category_name,
+    e.id AS event_id,
+    e.title AS event_title,
+    e.status AS event_status,
+    vb.starts_at AS event_starts_at,
+    vb.ends_at AS event_ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.city AS venue_city
+FROM bookings b
+JOIN reservations r ON r.id = b.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+WHERE b.customer_id = $1
+  AND ($2::text IS NULL OR b.status = $2::text)
+ORDER BY b.confirmed_at DESC, b.id DESC
+`
+
+type ListBookingsByCustomerParams struct {
+	CustomerID pgtype.UUID `db:"customer_id" json:"customer_id"`
+	Status     pgtype.Text `db:"status" json:"status"`
+}
+
+type ListBookingsByCustomerRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	ReservationID      pgtype.UUID        `db:"reservation_id" json:"reservation_id"`
+	PaymentAttemptID   pgtype.UUID        `db:"payment_attempt_id" json:"payment_attempt_id"`
+	CustomerID         pgtype.UUID        `db:"customer_id" json:"customer_id"`
+	Quantity           int32              `db:"quantity" json:"quantity"`
+	UnitPriceMinor     int64              `db:"unit_price_minor" json:"unit_price_minor"`
+	TotalPriceMinor    int64              `db:"total_price_minor" json:"total_price_minor"`
+	Currency           string             `db:"currency" json:"currency"`
+	Status             string             `db:"status" json:"status"`
+	ConfirmedAt        pgtype.Timestamptz `db:"confirmed_at" json:"confirmed_at"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	TicketCategoryID   pgtype.UUID        `db:"ticket_category_id" json:"ticket_category_id"`
+	TicketCategoryName string             `db:"ticket_category_name" json:"ticket_category_name"`
+	EventID            pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle         string             `db:"event_title" json:"event_title"`
+	EventStatus        string             `db:"event_status" json:"event_status"`
+	EventStartsAt      pgtype.Timestamptz `db:"event_starts_at" json:"event_starts_at"`
+	EventEndsAt        pgtype.Timestamptz `db:"event_ends_at" json:"event_ends_at"`
+	VenueID            pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName          string             `db:"venue_name" json:"venue_name"`
+	VenueCity          string             `db:"venue_city" json:"venue_city"`
+}
+
+func (q *Queries) ListBookingsByCustomer(ctx context.Context, arg ListBookingsByCustomerParams) ([]ListBookingsByCustomerRow, error) {
+	rows, err := q.db.Query(ctx, listBookingsByCustomer, arg.CustomerID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBookingsByCustomerRow{}
+	for rows.Next() {
+		var i ListBookingsByCustomerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReservationID,
+			&i.PaymentAttemptID,
+			&i.CustomerID,
+			&i.Quantity,
+			&i.UnitPriceMinor,
+			&i.TotalPriceMinor,
+			&i.Currency,
+			&i.Status,
+			&i.ConfirmedAt,
+			&i.CreatedAt,
+			&i.TicketCategoryID,
+			&i.TicketCategoryName,
+			&i.EventID,
+			&i.EventTitle,
+			&i.EventStatus,
+			&i.EventStartsAt,
+			&i.EventEndsAt,
+			&i.VenueID,
+			&i.VenueName,
+			&i.VenueCity,
 		); err != nil {
 			return nil, err
 		}

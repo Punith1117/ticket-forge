@@ -657,6 +657,94 @@ func (q *Queries) InvalidateHeldReservationsForEventBatch(ctx context.Context, a
 	return items, nil
 }
 
+const listReservationsByCustomer = `-- name: ListReservationsByCustomer :many
+SELECT
+    r.id,
+    r.customer_id,
+    r.ticket_category_id,
+    r.quantity,
+    r.unit_price_minor,
+    r.total_price_minor,
+    r.currency,
+    r.status,
+    r.cancellation_reason,
+    r.expires_at,
+    r.created_at,
+    r.updated_at,
+    tc.name AS ticket_category_name,
+    e.id AS event_id,
+    e.title AS event_title,
+    e.status AS event_status,
+    vb.starts_at AS event_starts_at,
+    vb.ends_at AS event_ends_at
+FROM reservations r
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+WHERE r.customer_id = $1
+ORDER BY r.created_at DESC, r.id DESC
+`
+
+type ListReservationsByCustomerRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	CustomerID         pgtype.UUID        `db:"customer_id" json:"customer_id"`
+	TicketCategoryID   pgtype.UUID        `db:"ticket_category_id" json:"ticket_category_id"`
+	Quantity           int32              `db:"quantity" json:"quantity"`
+	UnitPriceMinor     int64              `db:"unit_price_minor" json:"unit_price_minor"`
+	TotalPriceMinor    int64              `db:"total_price_minor" json:"total_price_minor"`
+	Currency           string             `db:"currency" json:"currency"`
+	Status             string             `db:"status" json:"status"`
+	CancellationReason pgtype.Text        `db:"cancellation_reason" json:"cancellation_reason"`
+	ExpiresAt          pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	TicketCategoryName string             `db:"ticket_category_name" json:"ticket_category_name"`
+	EventID            pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle         string             `db:"event_title" json:"event_title"`
+	EventStatus        string             `db:"event_status" json:"event_status"`
+	EventStartsAt      pgtype.Timestamptz `db:"event_starts_at" json:"event_starts_at"`
+	EventEndsAt        pgtype.Timestamptz `db:"event_ends_at" json:"event_ends_at"`
+}
+
+func (q *Queries) ListReservationsByCustomer(ctx context.Context, customerID pgtype.UUID) ([]ListReservationsByCustomerRow, error) {
+	rows, err := q.db.Query(ctx, listReservationsByCustomer, customerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReservationsByCustomerRow{}
+	for rows.Next() {
+		var i ListReservationsByCustomerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CustomerID,
+			&i.TicketCategoryID,
+			&i.Quantity,
+			&i.UnitPriceMinor,
+			&i.TotalPriceMinor,
+			&i.Currency,
+			&i.Status,
+			&i.CancellationReason,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TicketCategoryName,
+			&i.EventID,
+			&i.EventTitle,
+			&i.EventStatus,
+			&i.EventStartsAt,
+			&i.EventEndsAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockActiveTicketCategory = `-- name: LockActiveTicketCategory :one
 SELECT id, event_id, name, price_minor, currency, capacity, is_active
 FROM ticket_categories

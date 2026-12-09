@@ -323,3 +323,75 @@ SET
 WHERE id = @id
   AND status = 'failed'
 RETURNING *;
+
+-- name: ListPaymentAttemptsByCustomer :many
+SELECT
+    pa.id,
+    pa.reservation_id,
+    pa.amount_minor,
+    pa.currency,
+    pa.status,
+    pa.provider,
+    pa.provider_reference,
+    pa.provider_checkout_session_id,
+    pa.checkout_url,
+    pa.failure_reason,
+    pa.expires_at,
+    pa.attempted_at,
+    pa.completed_at,
+    e.id AS event_id,
+    e.title AS event_title
+FROM payment_attempts pa
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE r.customer_id = @customer_id
+ORDER BY pa.attempted_at DESC, pa.id DESC;
+
+-- name: GetPaymentAttemptByIDForCustomer :one
+SELECT
+    pa.id,
+    pa.reservation_id,
+    pa.amount_minor,
+    pa.currency,
+    pa.status,
+    pa.provider,
+    pa.provider_reference,
+    pa.provider_checkout_session_id,
+    pa.checkout_url,
+    pa.failure_reason,
+    pa.expires_at,
+    pa.attempted_at,
+    pa.completed_at,
+    e.id AS event_id,
+    e.title AS event_title
+FROM payment_attempts pa
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE pa.id = @id
+  AND r.customer_id = @customer_id
+LIMIT 1;
+
+-- name: ListRefundsByCustomer :many
+SELECT
+    rf.id,
+    rf.booking_id,
+    rf.payment_attempt_id,
+    rf.amount_minor,
+    rf.currency,
+    rf.status,
+    rf.failure_reason,
+    rf.provider_refund_reference,
+    rf.created_at,
+    rf.completed_at,
+    pa.reservation_id,
+    e.id AS event_id,
+    e.title AS event_title
+FROM refunds rf
+JOIN payment_attempts pa ON pa.id = rf.payment_attempt_id
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE r.customer_id = @customer_id
+ORDER BY rf.created_at DESC, rf.id DESC;

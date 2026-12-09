@@ -642,3 +642,26 @@ func (s *Service) CompletePasswordReset(ctx context.Context, token string, newPa
 
 	return nil
 }
+
+// GetMe retrieves the authenticated user's profile details.
+func (s *Service) GetMe(ctx context.Context, userID string) (UserResponse, error) {
+	id, err := uuidFromString(userID)
+	if err != nil {
+		return UserResponse{}, fmt.Errorf("auth: invalid user ID: %w", err)
+	}
+
+	user, err := s.queries.GetUserByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UserResponse{}, ErrUserNotFound
+		}
+		return UserResponse{}, fmt.Errorf("auth: failed to look up user: %w", err)
+	}
+
+	return UserResponse{
+		ID:          uuidString(user.ID),
+		Email:       user.Email,
+		DisplayName: user.DisplayName,
+		CreatedAt:   user.CreatedAt.Time,
+	}, nil
+}

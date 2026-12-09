@@ -344,3 +344,30 @@ SELECT
 FROM cancelled_reservations
 GROUP BY ticket_category_id;
 
+-- name: ListReservationsByCustomer :many
+SELECT
+    r.id,
+    r.customer_id,
+    r.ticket_category_id,
+    r.quantity,
+    r.unit_price_minor,
+    r.total_price_minor,
+    r.currency,
+    r.status,
+    r.cancellation_reason,
+    r.expires_at,
+    r.created_at,
+    r.updated_at,
+    tc.name AS ticket_category_name,
+    e.id AS event_id,
+    e.title AS event_title,
+    e.status AS event_status,
+    vb.starts_at AS event_starts_at,
+    vb.ends_at AS event_ends_at
+FROM reservations r
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+WHERE r.customer_id = @customer_id
+ORDER BY r.created_at DESC, r.id DESC;
+

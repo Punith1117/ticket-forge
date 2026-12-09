@@ -44,7 +44,7 @@ func (h *Handler) RegisterRoutes(
 	)
 
 	mux.HandleFunc(
-		"GET /api/v1/venue-bookings",
+		"GET /api/v1/me/venue-bookings",
 		authHandler.RequireAuth(h.ListBookings),
 	)
 
@@ -220,7 +220,7 @@ func (h *Handler) GetBooking(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
 // @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile not found"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
-// @Router /api/v1/venue-bookings [get]
+// @Router /api/v1/me/venue-bookings [get]
 func (h *Handler) ListBookings(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {

@@ -71,3 +71,8 @@ type SessionInfo struct {
 	UserID            string
 	AbsoluteExpiresAt time.Time
 }
+
+// MeResponse represents the authenticated user details returned by GET /api/v1/me.
+type MeResponse struct {
+	User UserResponse `json:"user"`
+}

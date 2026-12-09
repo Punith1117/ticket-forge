@@ -57,3 +57,34 @@ func (q *Queries) GetOrganizerProfileByUserID(ctx context.Context, userID pgtype
 	)
 	return i, err
 }
+
+const getPublicOrganizerByID = `-- name: GetPublicOrganizerByID :one
+SELECT
+    id,
+    display_name,
+    status,
+    created_at
+FROM organizer_profiles
+WHERE id = $1
+  AND status = 'active'
+LIMIT 1
+`
+
+type GetPublicOrganizerByIDRow struct {
+	ID          pgtype.UUID        `db:"id" json:"id"`
+	DisplayName string             `db:"display_name" json:"display_name"`
+	Status      string             `db:"status" json:"status"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+func (q *Queries) GetPublicOrganizerByID(ctx context.Context, id pgtype.UUID) (GetPublicOrganizerByIDRow, error) {
+	row := q.db.QueryRow(ctx, getPublicOrganizerByID, id)
+	var i GetPublicOrganizerByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayName,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}

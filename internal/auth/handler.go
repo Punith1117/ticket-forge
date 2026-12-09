@@ -74,6 +74,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/logout", h.RequireAuth(h.HandleLogout))
 	mux.HandleFunc("POST /api/v1/auth/password-reset/request", h.HandlePasswordResetRequest)
 	mux.HandleFunc("POST /api/v1/auth/password-reset/complete", h.HandlePasswordResetComplete)
+	mux.HandleFunc("GET /api/v1/me", h.RequireAuth(h.HandleMe))
 }
 
 func (h *Handler) writeJSON(
@@ -778,4 +779,35 @@ func (h *Handler) HandlePasswordResetComplete(w http.ResponseWriter, r *http.Req
 	h.writeJSON(w, http.StatusOK, PasswordResetCompleteResponse{
 		Message: "Password reset completed successfully. Please log in with your new password.",
 	})
+}
+
+// @Summary Retrieve authenticated user details
+// @Description Returns profile details for the currently authenticated user.
+// @Tags Auth
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} MeResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "User not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me [get]
+func (h *Handler) HandleMe(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	user, err := h.service.GetMe(r.Context(), authUser.UserID)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			h.writeError(w, http.StatusNotFound, "USER_NOT_FOUND", "User not found.")
+			return
+		}
+		h.logger.Error("failed to retrieve authenticated user", "user_id", authUser.UserID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	h.writeJSON(w, http.StatusOK, MeResponse{User: user})
 }

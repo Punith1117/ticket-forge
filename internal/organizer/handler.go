@@ -36,6 +36,18 @@ func (h *Handler) RegisterRoutes(
 		"POST /api/v1/organizer-profiles",
 		authHandler.RequireAuth(h.CreateProfile),
 	)
+	mux.HandleFunc(
+		"GET /api/v1/me/organizer-profile",
+		authHandler.RequireAuth(h.GetMyProfile),
+	)
+	mux.HandleFunc(
+		"GET /api/v1/organizers/{id}",
+		h.GetPublicOrganizer,
+	)
+	mux.HandleFunc(
+		"GET /api/v1/organizers/{id}/events",
+		h.ListPublicOrganizerEvents,
+	)
 }
 
 // @Summary Create or retrieve organizer profile
@@ -90,6 +102,128 @@ func (h *Handler) CreateProfile(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("failed to write organizer profile response",
 			"error", err,
 		)
+	}
+}
+
+// @Summary Retrieve authenticated user's organizer profile
+// @Description Returns the organizer profile belonging to the authenticated user.
+// @Tags Organizer
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} GetMyProfileResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me/organizer-profile [get]
+func (h *Handler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	profile, err := h.service.GetProfileByUserID(r.Context(), authUser.UserID)
+	if err != nil {
+		if errors.Is(err, ErrProfileNotFound) {
+			h.writeError(w, http.StatusNotFound, "ORGANIZER_PROFILE_NOT_FOUND", "Organizer profile not found.")
+			return
+		}
+		h.logger.Error("failed to retrieve organizer profile", "user_id", authUser.UserID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, GetMyProfileResponse{
+		Profile: toProfileResponse(profile),
+	}); err != nil {
+		h.logger.Error("failed to write organizer profile response", "error", err)
+	}
+}
+
+// @Summary Retrieve public organizer details
+// @Description Returns public details for an active organizer.
+// @Tags Organizers
+// @Produce json
+// @Param id path string true "Organizer profile ID"
+// @Success 200 {object} GetPublicOrganizerResponse
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/organizers/{id} [get]
+func (h *Handler) GetPublicOrganizer(w http.ResponseWriter, r *http.Request) {
+	orgID := r.PathValue("id")
+	org, err := h.service.GetPublicOrganizer(r.Context(), orgID)
+	if err != nil {
+		if errors.Is(err, ErrProfileNotFound) {
+			h.writeError(w, http.StatusNotFound, "ORGANIZER_NOT_FOUND", "Organizer not found.")
+			return
+		}
+		h.logger.Error("failed to retrieve public organizer", "organizer_id", orgID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, GetPublicOrganizerResponse{
+		Organizer: PublicOrganizerResponse{
+			ID:          uuidString(org.ID),
+			DisplayName: org.DisplayName,
+			Status:      org.Status,
+			CreatedAt:   org.CreatedAt.Time,
+		},
+	}); err != nil {
+		h.logger.Error("failed to write public organizer response", "error", err)
+	}
+}
+
+// @Summary List public events for an organizer
+// @Description Lists publicly discoverable active events created by the specified organizer.
+// @Tags Organizers
+// @Produce json
+// @Param id path string true "Organizer profile ID"
+// @Success 200 {object} ListOrganizerEventsResponse
+// @Failure 404 {object} httpresponse.ErrorResponse "Organizer not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/organizers/{id}/events [get]
+func (h *Handler) ListPublicOrganizerEvents(w http.ResponseWriter, r *http.Request) {
+	orgID := r.PathValue("id")
+	rows, err := h.service.ListPublicOrganizerEvents(r.Context(), orgID)
+	if err != nil {
+		if errors.Is(err, ErrProfileNotFound) {
+			h.writeError(w, http.StatusNotFound, "ORGANIZER_NOT_FOUND", "Organizer not found.")
+			return
+		}
+		h.logger.Error("failed to list organizer events", "organizer_id", orgID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	events := make([]OrganizerEventItem, 0, len(rows))
+	for _, row := range rows {
+		events = append(events, OrganizerEventItem{
+			ID:            uuidString(row.ID),
+			Title:         row.Title,
+			Description:   row.Description,
+			Status:        row.Status,
+			BookingStatus: row.BookingStatus,
+			StartsAt:      row.StartsAt.Time,
+			EndsAt:        row.EndsAt.Time,
+			Venue: OrganizerVenueSummary{
+				ID:       uuidString(row.VenueID),
+				Name:     row.VenueName,
+				Slug:     row.VenueSlug,
+				City:     row.VenueCity,
+				State:    row.VenueState,
+				Timezone: row.VenueTimezone,
+			},
+			CreatedAt: row.CreatedAt.Time,
+			UpdatedAt: row.UpdatedAt.Time,
+		})
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, ListOrganizerEventsResponse{
+		OrganizerID: orgID,
+		Events:      events,
+	}); err != nil {
+		h.logger.Error("failed to write organizer events response", "error", err)
 	}
 }
 

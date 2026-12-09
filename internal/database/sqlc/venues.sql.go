@@ -74,6 +74,34 @@ func (q *Queries) CreateVenue(ctx context.Context, arg CreateVenueParams) (Venue
 	return i, err
 }
 
+const getPublicVenueByID = `-- name: GetPublicVenueByID :one
+SELECT id, name, slug, street_address, city, state, postal_code, country_code, timezone, capacity, is_active, created_at, updated_at FROM venues
+WHERE id = $1
+  AND is_active = true
+LIMIT 1
+`
+
+func (q *Queries) GetPublicVenueByID(ctx context.Context, id pgtype.UUID) (Venue, error) {
+	row := q.db.QueryRow(ctx, getPublicVenueByID, id)
+	var i Venue
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.StreetAddress,
+		&i.City,
+		&i.State,
+		&i.PostalCode,
+		&i.CountryCode,
+		&i.Timezone,
+		&i.Capacity,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getVenueByID = `-- name: GetVenueByID :one
 SELECT id, name, slug, street_address, city, state, postal_code, country_code, timezone, capacity, is_active, created_at, updated_at FROM venues
 WHERE id = $1 LIMIT 1
@@ -126,6 +154,50 @@ func (q *Queries) GetVenueBySlug(ctx context.Context, slug string) (Venue, error
 	return i, err
 }
 
+const listActiveVenueBookingsInWindow = `-- name: ListActiveVenueBookingsInWindow :many
+SELECT
+    id,
+    starts_at,
+    ends_at
+FROM venue_bookings
+WHERE venue_id = $1
+  AND status = 'active'
+  AND schedule_range && tstzrange($2::timestamptz, $3::timestamptz, '[)')
+ORDER BY starts_at ASC
+`
+
+type ListActiveVenueBookingsInWindowParams struct {
+	VenueID     pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	WindowStart pgtype.Timestamptz `db:"window_start" json:"window_start"`
+	WindowEnd   pgtype.Timestamptz `db:"window_end" json:"window_end"`
+}
+
+type ListActiveVenueBookingsInWindowRow struct {
+	ID       pgtype.UUID        `db:"id" json:"id"`
+	StartsAt pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt   pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+}
+
+func (q *Queries) ListActiveVenueBookingsInWindow(ctx context.Context, arg ListActiveVenueBookingsInWindowParams) ([]ListActiveVenueBookingsInWindowRow, error) {
+	rows, err := q.db.Query(ctx, listActiveVenueBookingsInWindow, arg.VenueID, arg.WindowStart, arg.WindowEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveVenueBookingsInWindowRow{}
+	for rows.Next() {
+		var i ListActiveVenueBookingsInWindowRow
+		if err := rows.Scan(&i.ID, &i.StartsAt, &i.EndsAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveVenues = `-- name: ListActiveVenues :many
 SELECT id, name, slug, street_address, city, state, postal_code, country_code, timezone, capacity, is_active, created_at, updated_at FROM venues
 WHERE is_active = true
@@ -134,6 +206,128 @@ ORDER BY city ASC, name ASC
 
 func (q *Queries) ListActiveVenues(ctx context.Context) ([]Venue, error) {
 	rows, err := q.db.Query(ctx, listActiveVenues)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Venue{}
+	for rows.Next() {
+		var i Venue
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.StreetAddress,
+			&i.City,
+			&i.State,
+			&i.PostalCode,
+			&i.CountryCode,
+			&i.Timezone,
+			&i.Capacity,
+			&i.IsActive,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicVenueEvents = `-- name: ListPublicVenueEvents :many
+SELECT
+    e.id,
+    e.organizer_profile_id,
+    op.display_name AS organizer_display_name,
+    e.venue_booking_id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    vb.starts_at,
+    vb.ends_at,
+    e.created_at,
+    e.updated_at
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN organizer_profiles op ON op.id = e.organizer_profile_id
+WHERE vb.venue_id = $1
+  AND vb.status = 'active'
+  AND e.status = 'active'
+ORDER BY vb.starts_at ASC, e.id ASC
+`
+
+type ListPublicVenueEventsRow struct {
+	ID                   pgtype.UUID        `db:"id" json:"id"`
+	OrganizerProfileID   pgtype.UUID        `db:"organizer_profile_id" json:"organizer_profile_id"`
+	OrganizerDisplayName string             `db:"organizer_display_name" json:"organizer_display_name"`
+	VenueBookingID       pgtype.UUID        `db:"venue_booking_id" json:"venue_booking_id"`
+	Title                string             `db:"title" json:"title"`
+	Description          string             `db:"description" json:"description"`
+	Status               string             `db:"status" json:"status"`
+	BookingStatus        string             `db:"booking_status" json:"booking_status"`
+	StartsAt             pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt               pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+func (q *Queries) ListPublicVenueEvents(ctx context.Context, venueID pgtype.UUID) ([]ListPublicVenueEventsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicVenueEvents, venueID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicVenueEventsRow{}
+	for rows.Next() {
+		var i ListPublicVenueEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizerProfileID,
+			&i.OrganizerDisplayName,
+			&i.VenueBookingID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.BookingStatus,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicVenues = `-- name: ListPublicVenues :many
+SELECT id, name, slug, street_address, city, state, postal_code, country_code, timezone, capacity, is_active, created_at, updated_at FROM venues
+WHERE is_active = true
+  AND ($1::text IS NULL OR lower(city) = lower($1::text))
+  AND (
+    $2::text IS NULL
+    OR name ILIKE '%' || $2::text || '%'
+    OR city ILIKE '%' || $2::text || '%'
+  )
+ORDER BY city ASC, name ASC
+`
+
+type ListPublicVenuesParams struct {
+	City  pgtype.Text `db:"city" json:"city"`
+	Query pgtype.Text `db:"query" json:"query"`
+}
+
+func (q *Queries) ListPublicVenues(ctx context.Context, arg ListPublicVenuesParams) ([]Venue, error) {
+	rows, err := q.db.Query(ctx, listPublicVenues, arg.City, arg.Query)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,14 @@
                 },
                 "type": "object"
             },
+            "auth.MeResponse": {
+                "properties": {
+                    "user": {
+                        "$ref": "#/components/schemas/auth.UserResponse"
+                    }
+                },
+                "type": "object"
+            },
             "auth.PasswordResetCompleteRequest": {
                 "properties": {
                     "password": {
@@ -166,6 +174,159 @@
                     },
                     "unit_price_minor": {
                         "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.CustomerBookingItem": {
+                "properties": {
+                    "confirmed_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_ends_at": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "event_starts_at": {
+                        "type": "string"
+                    },
+                    "event_status": {
+                        "type": "string"
+                    },
+                    "event_title": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "payment_attempt_id": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer"
+                    },
+                    "reservation_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "ticket_category_id": {
+                        "type": "string"
+                    },
+                    "ticket_category_name": {
+                        "type": "string"
+                    },
+                    "total_price_minor": {
+                        "type": "integer"
+                    },
+                    "unit_price_minor": {
+                        "type": "integer"
+                    },
+                    "venue_city": {
+                        "type": "string"
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    },
+                    "venue_name": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.GetBookingResponse": {
+                "properties": {
+                    "booking": {
+                        "$ref": "#/components/schemas/booking.CustomerBookingItem"
+                    }
+                },
+                "type": "object"
+            },
+            "booking.ListMyBookingsResponse": {
+                "properties": {
+                    "bookings": {
+                        "items": {
+                            "$ref": "#/components/schemas/booking.CustomerBookingItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "booking.ListMyReservationsResponse": {
+                "properties": {
+                    "reservations": {
+                        "items": {
+                            "$ref": "#/components/schemas/booking.MyReservationItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "booking.MyReservationItem": {
+                "properties": {
+                    "cancellation_reason": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_ends_at": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "event_starts_at": {
+                        "type": "string"
+                    },
+                    "event_status": {
+                        "type": "string"
+                    },
+                    "event_title": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "ticket_category_id": {
+                        "type": "string"
+                    },
+                    "ticket_category_name": {
+                        "type": "string"
+                    },
+                    "total_price_minor": {
+                        "type": "integer"
+                    },
+                    "unit_price_minor": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -382,6 +543,38 @@
                 },
                 "type": "object"
             },
+            "event.EventAvailabilityResponse": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "effective_availability": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "is_bookable": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "total_available": {
+                        "type": "integer"
+                    },
+                    "total_capacity": {
+                        "type": "integer"
+                    },
+                    "total_reserved": {
+                        "type": "integer"
+                    },
+                    "total_sold": {
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "event.EventCancellationSummaryResponse": {
                 "properties": {
                     "booking_status": {
@@ -447,6 +640,234 @@
                         "type": "string"
                     },
                     "venue_booking_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.GetPublicEventResponse": {
+                "properties": {
+                    "event": {
+                        "$ref": "#/components/schemas/event.PublicEventResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "event.ListMyEventsResponse": {
+                "properties": {
+                    "events": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.MyEventSummary"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "event.ListPublicEventsResponse": {
+                "properties": {
+                    "events": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.PublicEventResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "event.ListTicketCategoriesResponse": {
+                "properties": {
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "ticket_categories": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.TicketCategoryAvailabilityResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "event.MyEventDetailResponse": {
+                "properties": {
+                    "event": {
+                        "$ref": "#/components/schemas/event.MyEventSummary"
+                    },
+                    "ticket_categories": {
+                        "items": {
+                            "$ref": "#/components/schemas/event.TicketCategoryAvailabilityResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "event.MyEventSummary": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "organizer_profile_id": {
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue_booking_id": {
+                        "type": "string"
+                    },
+                    "venue_city": {
+                        "type": "string"
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    },
+                    "venue_name": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.PublicEventOrganizerSummary": {
+                "properties": {
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.PublicEventResponse": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "organizer": {
+                        "$ref": "#/components/schemas/event.PublicEventOrganizerSummary"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue": {
+                        "$ref": "#/components/schemas/event.PublicEventVenueSummary"
+                    }
+                },
+                "type": "object"
+            },
+            "event.PublicEventVenueSummary": {
+                "properties": {
+                    "city": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "postal_code": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "street_address": {
+                        "type": "string"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "event.TicketCategoryAvailabilityResponse": {
+                "properties": {
+                    "available_quantity": {
+                        "type": "integer"
+                    },
+                    "capacity": {
+                        "type": "integer"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "price_minor": {
+                        "type": "integer"
+                    },
+                    "reserved_quantity": {
+                        "type": "integer"
+                    },
+                    "sold_quantity": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
                         "type": "string"
                     }
                 },
@@ -534,7 +955,113 @@
                 },
                 "type": "object"
             },
+            "organizer.GetMyProfileResponse": {
+                "properties": {
+                    "profile": {
+                        "$ref": "#/components/schemas/organizer.ProfileResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.GetPublicOrganizerResponse": {
+                "properties": {
+                    "organizer": {
+                        "$ref": "#/components/schemas/organizer.PublicOrganizerResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.ListOrganizerEventsResponse": {
+                "properties": {
+                    "events": {
+                        "items": {
+                            "$ref": "#/components/schemas/organizer.OrganizerEventItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "organizer_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.OrganizerEventItem": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue": {
+                        "$ref": "#/components/schemas/organizer.OrganizerVenueSummary"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.OrganizerVenueSummary": {
+                "properties": {
+                    "city": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "organizer.ProfileResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "organizer.PublicOrganizerResponse": {
                 "properties": {
                     "created_at": {
                         "type": "string"
@@ -583,6 +1110,132 @@
                 },
                 "type": "object"
             },
+            "payment.GetPaymentResponse": {
+                "properties": {
+                    "payment": {
+                        "$ref": "#/components/schemas/payment.PaymentAttemptItem"
+                    }
+                },
+                "type": "object"
+            },
+            "payment.ListMyPaymentsResponse": {
+                "properties": {
+                    "payments": {
+                        "items": {
+                            "$ref": "#/components/schemas/payment.PaymentAttemptItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "payment.ListMyRefundsResponse": {
+                "properties": {
+                    "refunds": {
+                        "items": {
+                            "$ref": "#/components/schemas/payment.RefundItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "payment.PaymentAttemptItem": {
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer"
+                    },
+                    "attempted_at": {
+                        "type": "string"
+                    },
+                    "checkout_url": {
+                        "type": "string"
+                    },
+                    "completed_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "event_title": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "failure_reason": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "provider": {
+                        "type": "string"
+                    },
+                    "provider_checkout_session_id": {
+                        "type": "string"
+                    },
+                    "provider_reference": {
+                        "type": "string"
+                    },
+                    "reservation_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "payment.RefundItem": {
+                "properties": {
+                    "amount_minor": {
+                        "type": "integer"
+                    },
+                    "booking_id": {
+                        "type": "string"
+                    },
+                    "completed_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "event_id": {
+                        "type": "string"
+                    },
+                    "event_title": {
+                        "type": "string"
+                    },
+                    "failure_reason": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "payment_attempt_id": {
+                        "type": "string"
+                    },
+                    "provider_refund_reference": {
+                        "type": "string"
+                    },
+                    "reservation_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "simulator.CheckoutCompletionResponse": {
                 "properties": {
                     "outcome": {
@@ -595,6 +1248,168 @@
                     },
                     "status": {
                         "example": "completed",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.GetVenueResponse": {
+                "properties": {
+                    "venue": {
+                        "$ref": "#/components/schemas/venue.VenueResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.ListVenueEventsResponse": {
+                "properties": {
+                    "events": {
+                        "items": {
+                            "$ref": "#/components/schemas/venue.VenueEventItem"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.ListVenuesResponse": {
+                "properties": {
+                    "venues": {
+                        "items": {
+                            "$ref": "#/components/schemas/venue.VenueResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "type": "object"
+            },
+            "venue.TimeSlot": {
+                "properties": {
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.VenueAvailabilityResponse": {
+                "properties": {
+                    "available_slots": {
+                        "items": {
+                            "$ref": "#/components/schemas/venue.TimeSlot"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "booked_slots": {
+                        "items": {
+                            "$ref": "#/components/schemas/venue.TimeSlot"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "timezone": {
+                        "type": "string"
+                    },
+                    "venue_id": {
+                        "type": "string"
+                    },
+                    "window_end": {
+                        "type": "string"
+                    },
+                    "window_start": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.VenueEventItem": {
+                "properties": {
+                    "booking_status": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "organizer_display_name": {
+                        "type": "string"
+                    },
+                    "organizer_profile_id": {
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "venue_booking_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "venue.VenueResponse": {
+                "properties": {
+                    "capacity": {
+                        "type": "integer"
+                    },
+                    "city": {
+                        "type": "string"
+                    },
+                    "country_code": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "postal_code": {
+                        "type": "string"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "street_address": {
+                        "type": "string"
+                    },
+                    "timezone": {
+                        "type": "string"
+                    },
+                    "updated_at": {
                         "type": "string"
                     }
                 },
@@ -1099,6 +1914,83 @@
                 ]
             }
         },
+        "/api/v1/bookings/{id}": {
+            "get": {
+                "description": "Retrieves a booking belonging to the authenticated user.",
+                "parameters": [
+                    {
+                        "description": "Booking ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.GetBookingResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid booking ID"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Booking not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Retrieve booking details",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
         "/api/v1/checkout": {
             "get": {
                 "description": "Renders the development-only hosted checkout page for a payment session.",
@@ -1262,6 +2154,111 @@
             }
         },
         "/api/v1/events": {
+            "get": {
+                "description": "Lists publicly discoverable active events with optional search, location, date-range, and booking-status filters.",
+                "parameters": [
+                    {
+                        "description": "Search in event title or description",
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by venue city (case-insensitive)",
+                        "in": "query",
+                        "name": "city",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by venue ID",
+                        "in": "query",
+                        "name": "venue_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by organizer profile ID",
+                        "in": "query",
+                        "name": "organizer_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter events starting at or after this RFC3339 timestamp",
+                        "in": "query",
+                        "name": "starts_after",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter events starting at or before this RFC3339 timestamp",
+                        "in": "query",
+                        "name": "starts_before",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by booking status (open or paused)",
+                        "in": "query",
+                        "name": "booking_status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Sort order (starts_at_asc, starts_at_desc, created_at_desc)",
+                        "in": "query",
+                        "name": "sort",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.ListPublicEventsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid filter or timestamp"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Browse and search public events",
+                "tags": [
+                    "Events"
+                ]
+            },
             "post": {
                 "description": "Creates an event and its ticket categories using an existing venue booking.\nThe total ticket category capacity must not exceed the venue capacity.",
                 "parameters": [
@@ -1361,72 +2358,30 @@
                 ]
             }
         },
-        "/api/v1/events/{eventID}/reservations": {
-            "post": {
-                "description": "Creates a reservation for tickets belonging to an event.\nThe reservation temporarily holds the requested inventory and expires if payment is not completed within the reservation window.",
+        "/api/v1/events/{id}": {
+            "get": {
+                "description": "Returns public details for an active event.",
                 "parameters": [
                     {
                         "description": "Event ID",
                         "in": "path",
-                        "name": "eventID",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "description": "Unique idempotency key",
-                        "in": "header",
-                        "name": "Idempotency-Key",
+                        "name": "id",
                         "required": true,
                         "schema": {
                             "type": "string"
                         }
                     }
                 ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/booking.CreateReservationRequest",
-                                "summary": "request",
-                                "description": "Reservation details"
-                            }
-                        }
-                    },
-                    "description": "Reservation details",
-                    "required": true
-                },
                 "responses": {
-                    "201": {
+                    "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/booking.CreateReservationResponse"
+                                    "$ref": "#/components/schemas/event.GetPublicEventResponse"
                                 }
                             }
                         },
-                        "description": "Created"
-                    },
-                    "400": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Invalid request, ticket category ID, quantity, or idempotency key"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Authentication required"
+                        "description": "OK"
                     },
                     "404": {
                         "content": {
@@ -1436,17 +2391,7 @@
                                 }
                             }
                         },
-                        "description": "Ticket category unavailable"
-                    },
-                    "409": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Event not bookable, insufficient inventory, or idempotency key reused"
+                        "description": "Event not found"
                     },
                     "500": {
                         "content": {
@@ -1459,14 +2404,61 @@
                         "description": "Internal server error"
                     }
                 },
-                "security": [
+                "summary": "Retrieve public event details",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/availability": {
+            "get": {
+                "description": "Returns overall booking availability and aggregated ticket counts for a public event.",
+                "parameters": [
                     {
-                        "SessionCookie": []
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
-                "summary": "Create a reservation",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.EventAvailabilityResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Event not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Retrieve event booking availability",
                 "tags": [
-                    "Reservations"
+                    "Events"
                 ]
             }
         },
@@ -1735,6 +2727,662 @@
                 ]
             }
         },
+        "/api/v1/events/{id}/reservations": {
+            "post": {
+                "description": "Creates a reservation for tickets belonging to an event.\nThe reservation temporarily holds the requested inventory and expires if payment is not completed within the reservation window.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Unique idempotency key",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/booking.CreateReservationRequest",
+                                "summary": "request",
+                                "description": "Reservation details"
+                            }
+                        }
+                    },
+                    "description": "Reservation details",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.CreateReservationResponse"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid request, ticket category ID, quantity, or idempotency key"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Ticket category unavailable"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Event not bookable, insufficient inventory, or idempotency key reused"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Create a reservation",
+                "tags": [
+                    "Reservations"
+                ]
+            }
+        },
+        "/api/v1/events/{id}/ticket-categories": {
+            "get": {
+                "description": "Lists active ticket categories and their current inventory availability for a public event.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.ListTicketCategoriesResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Event not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "List event ticket categories",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/me": {
+            "get": {
+                "description": "Returns profile details for the currently authenticated user.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.MeResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "User not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Retrieve authenticated user details",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/v1/me/bookings": {
+            "get": {
+                "description": "Lists bookings belonging to the authenticated user. Defaults to confirmed bookings.",
+                "parameters": [
+                    {
+                        "description": "Filter by booking status (confirmed, cancelled, all)",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.ListMyBookingsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid status filter"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List authenticated user's bookings",
+                "tags": [
+                    "Bookings"
+                ]
+            }
+        },
+        "/api/v1/me/events": {
+            "get": {
+                "description": "Lists all events created by the authenticated user's organizer profile.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.ListMyEventsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List authenticated organizer's events",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/me/events/{id}": {
+            "get": {
+                "description": "Returns event details and per-category inventory breakdown for an event owned by the authenticated organizer.",
+                "parameters": [
+                    {
+                        "description": "Event ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/event.MyEventDetailResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile or event not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Retrieve authenticated organizer's event details",
+                "tags": [
+                    "Events"
+                ]
+            }
+        },
+        "/api/v1/me/organizer-profile": {
+            "get": {
+                "description": "Returns the organizer profile belonging to the authenticated user.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/organizer.GetMyProfileResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Retrieve authenticated user's organizer profile",
+                "tags": [
+                    "Organizer"
+                ]
+            }
+        },
+        "/api/v1/me/payments": {
+            "get": {
+                "description": "Lists all payment attempts initiated by the authenticated user.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/payment.ListMyPaymentsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List authenticated user's payment history",
+                "tags": [
+                    "Payments"
+                ]
+            }
+        },
+        "/api/v1/me/refunds": {
+            "get": {
+                "description": "Lists all refunds associated with the authenticated user's bookings.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/payment.ListMyRefundsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List authenticated user's refunds",
+                "tags": [
+                    "Payments"
+                ]
+            }
+        },
+        "/api/v1/me/reservations": {
+            "get": {
+                "description": "Lists all ticket reservations created by the authenticated user.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/booking.ListMyReservationsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List authenticated user's reservations",
+                "tags": [
+                    "Reservations"
+                ]
+            }
+        },
+        "/api/v1/me/venue-bookings": {
+            "get": {
+                "description": "Retrieves all venue bookings belonging to the authenticated organizer.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venuebooking.ListVenueBookingsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer profile not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "List venue bookings",
+                "tags": [
+                    "Venue Bookings"
+                ]
+            }
+        },
         "/api/v1/organizer-profiles": {
             "post": {
                 "description": "Creates an organizer profile for the authenticated user if one does not already exist.\nIf the profile already exists, returns the existing profile.",
@@ -1801,14 +3449,185 @@
                 ]
             }
         },
-        "/api/v1/reservations/{reservationID}": {
+        "/api/v1/organizers/{id}": {
+            "get": {
+                "description": "Returns public details for an active organizer.",
+                "parameters": [
+                    {
+                        "description": "Organizer profile ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/organizer.GetPublicOrganizerResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Retrieve public organizer details",
+                "tags": [
+                    "Organizers"
+                ]
+            }
+        },
+        "/api/v1/organizers/{id}/events": {
+            "get": {
+                "description": "Lists publicly discoverable active events created by the specified organizer.",
+                "parameters": [
+                    {
+                        "description": "Organizer profile ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/organizer.ListOrganizerEventsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Organizer not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "List public events for an organizer",
+                "tags": [
+                    "Organizers"
+                ]
+            }
+        },
+        "/api/v1/payments/{id}": {
+            "get": {
+                "description": "Retrieves a specific payment attempt belonging to the authenticated user.",
+                "parameters": [
+                    {
+                        "description": "Payment Attempt ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/payment.GetPaymentResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Payment attempt not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Retrieve payment attempt details",
+                "tags": [
+                    "Payments"
+                ]
+            }
+        },
+        "/api/v1/reservations/{id}": {
             "get": {
                 "description": "Retrieves the current reservation lifecycle status for the authenticated customer.\nIncludes reservation details and, when available, associated payment, booking, and refund information.\nThe outcome indicates the reservation's current lifecycle state, including pending, confirmed, expired, cancelled, and refund states.",
                 "parameters": [
                     {
                         "description": "Reservation ID",
                         "in": "path",
-                        "name": "reservationID",
+                        "name": "id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1878,14 +3697,14 @@
                 ]
             }
         },
-        "/api/v1/reservations/{reservationID}/checkout": {
+        "/api/v1/reservations/{id}/checkout": {
             "post": {
                 "description": "Creates or reuses a payment-provider checkout session for the authenticated customer's reservation.\nThe reservation must still be held and unexpired, and the associated event must not be cancelled.",
                 "parameters": [
                     {
                         "description": "Reservation ID",
                         "in": "path",
-                        "name": "reservationID",
+                        "name": "id",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1996,60 +3815,6 @@
             }
         },
         "/api/v1/venue-bookings": {
-            "get": {
-                "description": "Retrieves all venue bookings belonging to the authenticated organizer.",
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/venuebooking.ListVenueBookingsResponse"
-                                }
-                            }
-                        },
-                        "description": "OK"
-                    },
-                    "401": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Authentication required"
-                    },
-                    "404": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Organizer profile not found"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal server error"
-                    }
-                },
-                "security": [
-                    {
-                        "SessionCookie": []
-                    }
-                ],
-                "summary": "List venue bookings",
-                "tags": [
-                    "Venue Bookings"
-                ]
-            },
             "post": {
                 "description": "Creates a venue booking for the authenticated organizer.\nThe requested venue and time slot must be available, and the booking must satisfy scheduling and duration constraints.",
                 "parameters": [
@@ -2290,6 +4055,257 @@
                 "summary": "Cancel a venue booking",
                 "tags": [
                     "Venue Bookings"
+                ]
+            }
+        },
+        "/api/v1/venues": {
+            "get": {
+                "description": "Lists active platform-managed venues with optional city and search query filters.",
+                "parameters": [
+                    {
+                        "description": "Filter by city (case-insensitive)",
+                        "in": "query",
+                        "name": "city",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Search by venue name or city",
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venue.ListVenuesResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Browse venues",
+                "tags": [
+                    "Venues"
+                ]
+            }
+        },
+        "/api/v1/venues/{id}": {
+            "get": {
+                "description": "Returns public details for an active venue.",
+                "parameters": [
+                    {
+                        "description": "Venue ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venue.GetVenueResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid venue ID"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Retrieve venue details",
+                "tags": [
+                    "Venues"
+                ]
+            }
+        },
+        "/api/v1/venues/{id}/availability": {
+            "get": {
+                "description": "Returns booked and available booking slots for a venue within the requested time window (defaults to next 7 days, max 31 days).",
+                "parameters": [
+                    {
+                        "description": "Venue ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Window start (RFC3339 timestamp, defaults to now)",
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Window end (RFC3339 timestamp, defaults to from + 7 days)",
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venue.VenueAvailabilityResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid venue ID or availability window"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "Retrieve venue availability",
+                "tags": [
+                    "Venues"
+                ]
+            }
+        },
+        "/api/v1/venues/{id}/events": {
+            "get": {
+                "description": "Lists publicly discoverable active events scheduled at the specified venue.",
+                "parameters": [
+                    {
+                        "description": "Venue ID",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/venue.ListVenueEventsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid venue ID"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Venue not found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpresponse.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal server error"
+                    }
+                },
+                "summary": "List public events at a venue",
+                "tags": [
+                    "Venues"
                 ]
             }
         },

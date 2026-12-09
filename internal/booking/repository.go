@@ -304,3 +304,32 @@ func (r *Repository) GetReservationStatusForCustomer(
 
 	return row, nil
 }
+
+func (r *Repository) ListReservationsByCustomer(
+	ctx context.Context,
+	customerID pgtype.UUID,
+) ([]sqlc.ListReservationsByCustomerRow, error) {
+	return sqlc.New(r.pool).ListReservationsByCustomer(ctx, customerID)
+}
+
+func (r *Repository) ListBookingsByCustomer(
+	ctx context.Context,
+	customerID pgtype.UUID,
+	status pgtype.Text,
+) ([]sqlc.ListBookingsByCustomerRow, error) {
+	return sqlc.New(r.pool).ListBookingsByCustomer(ctx, sqlc.ListBookingsByCustomerParams{
+		CustomerID: customerID,
+		Status:     status,
+	})
+}
+
+func (r *Repository) GetBookingByIDForCustomer(
+	ctx context.Context,
+	bookingID pgtype.UUID,
+	customerID pgtype.UUID,
+) (sqlc.GetBookingByIDForCustomerRow, error) {
+	return sqlc.New(r.pool).GetBookingByIDForCustomer(ctx, sqlc.GetBookingByIDForCustomerParams{
+		ID:         bookingID,
+		CustomerID: customerID,
+	})
+}

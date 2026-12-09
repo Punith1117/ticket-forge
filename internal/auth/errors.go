@@ -36,4 +36,7 @@ var (
 
 	// ErrLogoutFailed indicates that session revocation did not affect any rows.
 	ErrLogoutFailed = errors.New("failed to revoke session")
+
+	// ErrUserNotFound indicates that the user record could not be found.
+	ErrUserNotFound = errors.New("user not found")
 )

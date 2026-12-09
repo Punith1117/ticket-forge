@@ -626,6 +626,78 @@ func (q *Queries) GetPaymentAttemptByID(ctx context.Context, id pgtype.UUID) (Pa
 	return i, err
 }
 
+const getPaymentAttemptByIDForCustomer = `-- name: GetPaymentAttemptByIDForCustomer :one
+SELECT
+    pa.id,
+    pa.reservation_id,
+    pa.amount_minor,
+    pa.currency,
+    pa.status,
+    pa.provider,
+    pa.provider_reference,
+    pa.provider_checkout_session_id,
+    pa.checkout_url,
+    pa.failure_reason,
+    pa.expires_at,
+    pa.attempted_at,
+    pa.completed_at,
+    e.id AS event_id,
+    e.title AS event_title
+FROM payment_attempts pa
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE pa.id = $1
+  AND r.customer_id = $2
+LIMIT 1
+`
+
+type GetPaymentAttemptByIDForCustomerParams struct {
+	ID         pgtype.UUID `db:"id" json:"id"`
+	CustomerID pgtype.UUID `db:"customer_id" json:"customer_id"`
+}
+
+type GetPaymentAttemptByIDForCustomerRow struct {
+	ID                        pgtype.UUID        `db:"id" json:"id"`
+	ReservationID             pgtype.UUID        `db:"reservation_id" json:"reservation_id"`
+	AmountMinor               int64              `db:"amount_minor" json:"amount_minor"`
+	Currency                  string             `db:"currency" json:"currency"`
+	Status                    string             `db:"status" json:"status"`
+	Provider                  string             `db:"provider" json:"provider"`
+	ProviderReference         pgtype.Text        `db:"provider_reference" json:"provider_reference"`
+	ProviderCheckoutSessionID pgtype.Text        `db:"provider_checkout_session_id" json:"provider_checkout_session_id"`
+	CheckoutUrl               pgtype.Text        `db:"checkout_url" json:"checkout_url"`
+	FailureReason             pgtype.Text        `db:"failure_reason" json:"failure_reason"`
+	ExpiresAt                 pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	AttemptedAt               pgtype.Timestamptz `db:"attempted_at" json:"attempted_at"`
+	CompletedAt               pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	EventID                   pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle                string             `db:"event_title" json:"event_title"`
+}
+
+func (q *Queries) GetPaymentAttemptByIDForCustomer(ctx context.Context, arg GetPaymentAttemptByIDForCustomerParams) (GetPaymentAttemptByIDForCustomerRow, error) {
+	row := q.db.QueryRow(ctx, getPaymentAttemptByIDForCustomer, arg.ID, arg.CustomerID)
+	var i GetPaymentAttemptByIDForCustomerRow
+	err := row.Scan(
+		&i.ID,
+		&i.ReservationID,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Status,
+		&i.Provider,
+		&i.ProviderReference,
+		&i.ProviderCheckoutSessionID,
+		&i.CheckoutUrl,
+		&i.FailureReason,
+		&i.ExpiresAt,
+		&i.AttemptedAt,
+		&i.CompletedAt,
+		&i.EventID,
+		&i.EventTitle,
+	)
+	return i, err
+}
+
 const getPaymentAttemptByProviderOrder = `-- name: GetPaymentAttemptByProviderOrder :one
 SELECT id, reservation_id, amount_minor, currency, status, provider_reference, failure_reason, attempted_at, completed_at, provider, provider_order_reference, provider_checkout_session_id, checkout_url, expires_at, init_claim_token, init_lease_expires_at
 FROM payment_attempts
@@ -793,6 +865,159 @@ func (q *Queries) GetRefundByPaymentAttemptID(ctx context.Context, paymentAttemp
 		&i.IdempotencyKey,
 	)
 	return i, err
+}
+
+const listPaymentAttemptsByCustomer = `-- name: ListPaymentAttemptsByCustomer :many
+SELECT
+    pa.id,
+    pa.reservation_id,
+    pa.amount_minor,
+    pa.currency,
+    pa.status,
+    pa.provider,
+    pa.provider_reference,
+    pa.provider_checkout_session_id,
+    pa.checkout_url,
+    pa.failure_reason,
+    pa.expires_at,
+    pa.attempted_at,
+    pa.completed_at,
+    e.id AS event_id,
+    e.title AS event_title
+FROM payment_attempts pa
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE r.customer_id = $1
+ORDER BY pa.attempted_at DESC, pa.id DESC
+`
+
+type ListPaymentAttemptsByCustomerRow struct {
+	ID                        pgtype.UUID        `db:"id" json:"id"`
+	ReservationID             pgtype.UUID        `db:"reservation_id" json:"reservation_id"`
+	AmountMinor               int64              `db:"amount_minor" json:"amount_minor"`
+	Currency                  string             `db:"currency" json:"currency"`
+	Status                    string             `db:"status" json:"status"`
+	Provider                  string             `db:"provider" json:"provider"`
+	ProviderReference         pgtype.Text        `db:"provider_reference" json:"provider_reference"`
+	ProviderCheckoutSessionID pgtype.Text        `db:"provider_checkout_session_id" json:"provider_checkout_session_id"`
+	CheckoutUrl               pgtype.Text        `db:"checkout_url" json:"checkout_url"`
+	FailureReason             pgtype.Text        `db:"failure_reason" json:"failure_reason"`
+	ExpiresAt                 pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	AttemptedAt               pgtype.Timestamptz `db:"attempted_at" json:"attempted_at"`
+	CompletedAt               pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	EventID                   pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle                string             `db:"event_title" json:"event_title"`
+}
+
+func (q *Queries) ListPaymentAttemptsByCustomer(ctx context.Context, customerID pgtype.UUID) ([]ListPaymentAttemptsByCustomerRow, error) {
+	rows, err := q.db.Query(ctx, listPaymentAttemptsByCustomer, customerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPaymentAttemptsByCustomerRow{}
+	for rows.Next() {
+		var i ListPaymentAttemptsByCustomerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReservationID,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Status,
+			&i.Provider,
+			&i.ProviderReference,
+			&i.ProviderCheckoutSessionID,
+			&i.CheckoutUrl,
+			&i.FailureReason,
+			&i.ExpiresAt,
+			&i.AttemptedAt,
+			&i.CompletedAt,
+			&i.EventID,
+			&i.EventTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRefundsByCustomer = `-- name: ListRefundsByCustomer :many
+SELECT
+    rf.id,
+    rf.booking_id,
+    rf.payment_attempt_id,
+    rf.amount_minor,
+    rf.currency,
+    rf.status,
+    rf.failure_reason,
+    rf.provider_refund_reference,
+    rf.created_at,
+    rf.completed_at,
+    pa.reservation_id,
+    e.id AS event_id,
+    e.title AS event_title
+FROM refunds rf
+JOIN payment_attempts pa ON pa.id = rf.payment_attempt_id
+JOIN reservations r ON r.id = pa.reservation_id
+JOIN ticket_categories tc ON tc.id = r.ticket_category_id
+JOIN events e ON e.id = tc.event_id
+WHERE r.customer_id = $1
+ORDER BY rf.created_at DESC, rf.id DESC
+`
+
+type ListRefundsByCustomerRow struct {
+	ID                      pgtype.UUID        `db:"id" json:"id"`
+	BookingID               pgtype.UUID        `db:"booking_id" json:"booking_id"`
+	PaymentAttemptID        pgtype.UUID        `db:"payment_attempt_id" json:"payment_attempt_id"`
+	AmountMinor             int64              `db:"amount_minor" json:"amount_minor"`
+	Currency                string             `db:"currency" json:"currency"`
+	Status                  string             `db:"status" json:"status"`
+	FailureReason           pgtype.Text        `db:"failure_reason" json:"failure_reason"`
+	ProviderRefundReference pgtype.Text        `db:"provider_refund_reference" json:"provider_refund_reference"`
+	CreatedAt               pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	CompletedAt             pgtype.Timestamptz `db:"completed_at" json:"completed_at"`
+	ReservationID           pgtype.UUID        `db:"reservation_id" json:"reservation_id"`
+	EventID                 pgtype.UUID        `db:"event_id" json:"event_id"`
+	EventTitle              string             `db:"event_title" json:"event_title"`
+}
+
+func (q *Queries) ListRefundsByCustomer(ctx context.Context, customerID pgtype.UUID) ([]ListRefundsByCustomerRow, error) {
+	rows, err := q.db.Query(ctx, listRefundsByCustomer, customerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRefundsByCustomerRow{}
+	for rows.Next() {
+		var i ListRefundsByCustomerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookingID,
+			&i.PaymentAttemptID,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Status,
+			&i.FailureReason,
+			&i.ProviderRefundReference,
+			&i.CreatedAt,
+			&i.CompletedAt,
+			&i.ReservationID,
+			&i.EventID,
+			&i.EventTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockPaymentAttemptByID = `-- name: LockPaymentAttemptByID :one

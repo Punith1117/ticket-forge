@@ -14,3 +14,14 @@ SELECT *
 FROM organizer_profiles
 WHERE user_id = $1
 LIMIT 1;
+
+-- name: GetPublicOrganizerByID :one
+SELECT
+    id,
+    display_name,
+    status,
+    created_at
+FROM organizer_profiles
+WHERE id = @id
+  AND status = 'active'
+LIMIT 1;

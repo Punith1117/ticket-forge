@@ -25,4 +25,7 @@ var (
 	ErrInventoryInconsistent       = errors.New("booking: inventory counters are inconsistent with reservation")
 	ErrInconsistentReservationState = errors.New("booking: reservation state is inconsistent")
 	ErrBookingAlreadyExists        = errors.New("booking: booking already exists for reservation")
+	ErrBookingNotFound             = errors.New("booking: booking not found")
+	ErrInvalidBookingID            = errors.New("booking: invalid booking ID")
+	ErrInvalidBookingStatusFilter  = errors.New("booking: invalid booking status filter")
 )

@@ -30,10 +30,22 @@ func (h *Handler) RegisterRoutes(
 	mux *http.ServeMux,
 	authHandler *auth.Handler,
 ) {
-	// Authenticated checkout route
+	// Authenticated checkout & customer payment routes
 	mux.HandleFunc(
-		"POST /api/v1/reservations/{reservationID}/checkout",
+		"POST /api/v1/reservations/{id}/checkout",
 		authHandler.RequireAuth(h.CreateCheckoutSession),
+	)
+	mux.HandleFunc(
+		"GET /api/v1/me/payments",
+		authHandler.RequireAuth(h.ListMyPayments),
+	)
+	mux.HandleFunc(
+		"GET /api/v1/me/refunds",
+		authHandler.RequireAuth(h.ListMyRefunds),
+	)
+	mux.HandleFunc(
+		"GET /api/v1/payments/{id}",
+		authHandler.RequireAuth(h.GetPayment),
 	)
 
 	// Public signature-verified payment webhook route
@@ -46,7 +58,7 @@ func (h *Handler) RegisterRoutes(
 // @Tags Payments
 // @Produce json
 // @Security SessionCookie
-// @Param reservationID path string true "Reservation ID"
+// @Param id path string true "Reservation ID"
 // @Success 201 {object} CheckoutSessionResponse "Checkout session created"
 // @Success 200 {object} CheckoutSessionResponse "Existing checkout session reused"
 // @Failure 400 {object} httpresponse.ErrorResponse "Reservation ID required or free reservation not supported"
@@ -56,7 +68,7 @@ func (h *Handler) RegisterRoutes(
 // @Failure 409 {object} httpresponse.ErrorResponse "Reservation not held, reservation expired, event cancelled, or checkout already in progress"
 // @Failure 502 {object} httpresponse.ErrorResponse "Payment provider failed to create checkout session"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
-// @Router /api/v1/reservations/{reservationID}/checkout [post]
+// @Router /api/v1/reservations/{id}/checkout [post]
 func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) {
 	authUser, ok := auth.UserFromContext(r.Context())
 	if !ok {
@@ -64,7 +76,7 @@ func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	reservationID := r.PathValue("reservationID")
+	reservationID := r.PathValue("id")
 	if reservationID == "" {
 		h.writeError(w, http.StatusBadRequest, "RESERVATION_ID_REQUIRED", "Reservation ID is required.")
 		return
@@ -244,5 +256,96 @@ func (h *Handler) writeError(
 		h.logger.Error("failed to write HTTP error response",
 			"error", err,
 		)
+	}
+}
+
+// @Summary List authenticated user's payment history
+// @Description Lists all payment attempts initiated by the authenticated user.
+// @Tags Payments
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} ListMyPaymentsResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me/payments [get]
+func (h *Handler) ListMyPayments(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	res, err := h.service.ListCustomerPayments(r.Context(), authUser.UserID)
+	if err != nil {
+		h.logger.Error("failed to list user payments", "user_id", authUser.UserID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, res); err != nil {
+		h.logger.Error("failed to write user payments response", "error", err)
+	}
+}
+
+// @Summary Retrieve payment attempt details
+// @Description Retrieves a specific payment attempt belonging to the authenticated user.
+// @Tags Payments
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "Payment Attempt ID"
+// @Success 200 {object} GetPaymentResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 404 {object} httpresponse.ErrorResponse "Payment attempt not found"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/payments/{id} [get]
+func (h *Handler) GetPayment(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	paymentID := r.PathValue("id")
+	res, err := h.service.GetCustomerPayment(r.Context(), authUser.UserID, paymentID)
+	if err != nil {
+		if errors.Is(err, ErrPaymentAttemptNotFound) {
+			h.writeError(w, http.StatusNotFound, "PAYMENT_ATTEMPT_NOT_FOUND", "Payment attempt not found.")
+			return
+		}
+		h.logger.Error("failed to get payment", "user_id", authUser.UserID, "payment_id", paymentID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, res); err != nil {
+		h.logger.Error("failed to write payment response", "error", err)
+	}
+}
+
+// @Summary List authenticated user's refunds
+// @Description Lists all refunds associated with the authenticated user's bookings.
+// @Tags Payments
+// @Produce json
+// @Security SessionCookie
+// @Success 200 {object} ListMyRefundsResponse
+// @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
+// @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
+// @Router /api/v1/me/refunds [get]
+func (h *Handler) ListMyRefunds(w http.ResponseWriter, r *http.Request) {
+	authUser, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		h.writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+
+	res, err := h.service.ListCustomerRefunds(r.Context(), authUser.UserID)
+	if err != nil {
+		h.logger.Error("failed to list user refunds", "user_id", authUser.UserID, "error", err)
+		h.writeError(w, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR", "An unexpected error occurred.")
+		return
+	}
+
+	if err := httpresponse.WriteJSON(w, http.StatusOK, res); err != nil {
+		h.logger.Error("failed to write user refunds response", "error", err)
 	}
 }

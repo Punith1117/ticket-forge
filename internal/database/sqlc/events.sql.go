@@ -159,6 +159,56 @@ func (q *Queries) GetActiveEventByVenueBookingID(ctx context.Context, venueBooki
 	return i, err
 }
 
+const getEventAvailabilitySummary = `-- name: GetEventAvailabilitySummary :one
+SELECT
+    e.id AS event_id,
+    e.status,
+    e.booking_status,
+    vb.starts_at,
+    vb.ends_at,
+    COALESCE(SUM(tc.capacity), 0)::bigint AS total_capacity,
+    COALESCE(SUM(i.reserved_quantity), 0)::bigint AS total_reserved,
+    COALESCE(SUM(i.sold_quantity), 0)::bigint AS total_sold,
+    COALESCE(SUM(tc.capacity - i.reserved_quantity - i.sold_quantity), 0)::bigint AS total_available
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+LEFT JOIN ticket_categories tc ON tc.event_id = e.id AND tc.is_active = true
+LEFT JOIN inventory i ON i.ticket_category_id = tc.id
+WHERE e.id = $1
+  AND e.status = 'active'
+  AND vb.status = 'active'
+GROUP BY e.id, e.status, e.booking_status, vb.starts_at, vb.ends_at
+`
+
+type GetEventAvailabilitySummaryRow struct {
+	EventID        pgtype.UUID        `db:"event_id" json:"event_id"`
+	Status         string             `db:"status" json:"status"`
+	BookingStatus  string             `db:"booking_status" json:"booking_status"`
+	StartsAt       pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt         pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	TotalCapacity  int64              `db:"total_capacity" json:"total_capacity"`
+	TotalReserved  int64              `db:"total_reserved" json:"total_reserved"`
+	TotalSold      int64              `db:"total_sold" json:"total_sold"`
+	TotalAvailable int64              `db:"total_available" json:"total_available"`
+}
+
+func (q *Queries) GetEventAvailabilitySummary(ctx context.Context, eventID pgtype.UUID) (GetEventAvailabilitySummaryRow, error) {
+	row := q.db.QueryRow(ctx, getEventAvailabilitySummary, eventID)
+	var i GetEventAvailabilitySummaryRow
+	err := row.Scan(
+		&i.EventID,
+		&i.Status,
+		&i.BookingStatus,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.TotalCapacity,
+		&i.TotalReserved,
+		&i.TotalSold,
+		&i.TotalAvailable,
+	)
+	return i, err
+}
+
 const getEventByID = `-- name: GetEventByID :one
 SELECT id, organizer_profile_id, title, description, status, booking_status, created_at, updated_at, venue_booking_id
 FROM events
@@ -275,6 +325,157 @@ func (q *Queries) GetEventCancellationSummary(ctx context.Context, arg GetEventC
 	return i, err
 }
 
+const getEventForOrganizer = `-- name: GetEventForOrganizer :one
+SELECT
+    e.id,
+    e.organizer_profile_id,
+    e.venue_booking_id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    e.created_at,
+    e.updated_at,
+    vb.starts_at,
+    vb.ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.city AS venue_city,
+    v.timezone AS venue_timezone
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+WHERE e.id = $1
+  AND e.organizer_profile_id = $2
+LIMIT 1
+`
+
+type GetEventForOrganizerParams struct {
+	ID                 pgtype.UUID `db:"id" json:"id"`
+	OrganizerProfileID pgtype.UUID `db:"organizer_profile_id" json:"organizer_profile_id"`
+}
+
+type GetEventForOrganizerRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	OrganizerProfileID pgtype.UUID        `db:"organizer_profile_id" json:"organizer_profile_id"`
+	VenueBookingID     pgtype.UUID        `db:"venue_booking_id" json:"venue_booking_id"`
+	Title              string             `db:"title" json:"title"`
+	Description        string             `db:"description" json:"description"`
+	Status             string             `db:"status" json:"status"`
+	BookingStatus      string             `db:"booking_status" json:"booking_status"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	StartsAt           pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt             pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	VenueID            pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName          string             `db:"venue_name" json:"venue_name"`
+	VenueCity          string             `db:"venue_city" json:"venue_city"`
+	VenueTimezone      string             `db:"venue_timezone" json:"venue_timezone"`
+}
+
+func (q *Queries) GetEventForOrganizer(ctx context.Context, arg GetEventForOrganizerParams) (GetEventForOrganizerRow, error) {
+	row := q.db.QueryRow(ctx, getEventForOrganizer, arg.ID, arg.OrganizerProfileID)
+	var i GetEventForOrganizerRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizerProfileID,
+		&i.VenueBookingID,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.BookingStatus,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.VenueID,
+		&i.VenueName,
+		&i.VenueCity,
+		&i.VenueTimezone,
+	)
+	return i, err
+}
+
+const getPublicEventByID = `-- name: GetPublicEventByID :one
+SELECT
+    e.id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    e.created_at,
+    e.updated_at,
+    vb.starts_at,
+    vb.ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.slug AS venue_slug,
+    v.street_address AS venue_street_address,
+    v.city AS venue_city,
+    v.state AS venue_state,
+    v.postal_code AS venue_postal_code,
+    v.timezone AS venue_timezone,
+    op.id AS organizer_id,
+    op.display_name AS organizer_display_name
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+JOIN organizer_profiles op ON op.id = e.organizer_profile_id
+WHERE e.id = $1
+  AND e.status = 'active'
+  AND vb.status = 'active'
+LIMIT 1
+`
+
+type GetPublicEventByIDRow struct {
+	ID                   pgtype.UUID        `db:"id" json:"id"`
+	Title                string             `db:"title" json:"title"`
+	Description          string             `db:"description" json:"description"`
+	Status               string             `db:"status" json:"status"`
+	BookingStatus        string             `db:"booking_status" json:"booking_status"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	StartsAt             pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt               pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	VenueID              pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName            string             `db:"venue_name" json:"venue_name"`
+	VenueSlug            string             `db:"venue_slug" json:"venue_slug"`
+	VenueStreetAddress   string             `db:"venue_street_address" json:"venue_street_address"`
+	VenueCity            string             `db:"venue_city" json:"venue_city"`
+	VenueState           string             `db:"venue_state" json:"venue_state"`
+	VenuePostalCode      string             `db:"venue_postal_code" json:"venue_postal_code"`
+	VenueTimezone        string             `db:"venue_timezone" json:"venue_timezone"`
+	OrganizerID          pgtype.UUID        `db:"organizer_id" json:"organizer_id"`
+	OrganizerDisplayName string             `db:"organizer_display_name" json:"organizer_display_name"`
+}
+
+func (q *Queries) GetPublicEventByID(ctx context.Context, id pgtype.UUID) (GetPublicEventByIDRow, error) {
+	row := q.db.QueryRow(ctx, getPublicEventByID, id)
+	var i GetPublicEventByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.BookingStatus,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.VenueID,
+		&i.VenueName,
+		&i.VenueSlug,
+		&i.VenueStreetAddress,
+		&i.VenueCity,
+		&i.VenueState,
+		&i.VenuePostalCode,
+		&i.VenueTimezone,
+		&i.OrganizerID,
+		&i.OrganizerDisplayName,
+	)
+	return i, err
+}
+
 const getReservationLifecycleReference = `-- name: GetReservationLifecycleReference :one
 SELECT
     r.id AS reservation_id,
@@ -338,6 +539,355 @@ func (q *Queries) ListAllEventsByVenue(ctx context.Context, venueID pgtype.UUID)
 	return items, nil
 }
 
+const listEventTicketCategoriesWithAvailability = `-- name: ListEventTicketCategoriesWithAvailability :many
+SELECT
+    tc.id,
+    tc.event_id,
+    tc.name,
+    tc.price_minor,
+    tc.currency,
+    tc.capacity,
+    tc.is_active,
+    i.reserved_quantity,
+    i.sold_quantity,
+    (tc.capacity - i.reserved_quantity - i.sold_quantity)::integer AS available_quantity,
+    tc.created_at,
+    tc.updated_at
+FROM ticket_categories tc
+JOIN inventory i ON i.ticket_category_id = tc.id
+JOIN events e ON e.id = tc.event_id
+WHERE tc.event_id = $1
+  AND tc.is_active = true
+  AND e.status = 'active'
+ORDER BY tc.price_minor ASC, tc.created_at ASC
+`
+
+type ListEventTicketCategoriesWithAvailabilityRow struct {
+	ID                pgtype.UUID        `db:"id" json:"id"`
+	EventID           pgtype.UUID        `db:"event_id" json:"event_id"`
+	Name              string             `db:"name" json:"name"`
+	PriceMinor        int64              `db:"price_minor" json:"price_minor"`
+	Currency          string             `db:"currency" json:"currency"`
+	Capacity          int32              `db:"capacity" json:"capacity"`
+	IsActive          bool               `db:"is_active" json:"is_active"`
+	ReservedQuantity  int32              `db:"reserved_quantity" json:"reserved_quantity"`
+	SoldQuantity      int32              `db:"sold_quantity" json:"sold_quantity"`
+	AvailableQuantity int32              `db:"available_quantity" json:"available_quantity"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+func (q *Queries) ListEventTicketCategoriesWithAvailability(ctx context.Context, eventID pgtype.UUID) ([]ListEventTicketCategoriesWithAvailabilityRow, error) {
+	rows, err := q.db.Query(ctx, listEventTicketCategoriesWithAvailability, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventTicketCategoriesWithAvailabilityRow{}
+	for rows.Next() {
+		var i ListEventTicketCategoriesWithAvailabilityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.Name,
+			&i.PriceMinor,
+			&i.Currency,
+			&i.Capacity,
+			&i.IsActive,
+			&i.ReservedQuantity,
+			&i.SoldQuantity,
+			&i.AvailableQuantity,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEventsByOrganizerProfile = `-- name: ListEventsByOrganizerProfile :many
+SELECT
+    e.id,
+    e.organizer_profile_id,
+    e.venue_booking_id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    e.created_at,
+    e.updated_at,
+    vb.starts_at,
+    vb.ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.city AS venue_city
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+WHERE e.organizer_profile_id = $1
+ORDER BY e.created_at DESC, e.id DESC
+`
+
+type ListEventsByOrganizerProfileRow struct {
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	OrganizerProfileID pgtype.UUID        `db:"organizer_profile_id" json:"organizer_profile_id"`
+	VenueBookingID     pgtype.UUID        `db:"venue_booking_id" json:"venue_booking_id"`
+	Title              string             `db:"title" json:"title"`
+	Description        string             `db:"description" json:"description"`
+	Status             string             `db:"status" json:"status"`
+	BookingStatus      string             `db:"booking_status" json:"booking_status"`
+	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	StartsAt           pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt             pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	VenueID            pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName          string             `db:"venue_name" json:"venue_name"`
+	VenueCity          string             `db:"venue_city" json:"venue_city"`
+}
+
+func (q *Queries) ListEventsByOrganizerProfile(ctx context.Context, organizerProfileID pgtype.UUID) ([]ListEventsByOrganizerProfileRow, error) {
+	rows, err := q.db.Query(ctx, listEventsByOrganizerProfile, organizerProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEventsByOrganizerProfileRow{}
+	for rows.Next() {
+		var i ListEventsByOrganizerProfileRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizerProfileID,
+			&i.VenueBookingID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.BookingStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.VenueID,
+			&i.VenueName,
+			&i.VenueCity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicEvents = `-- name: ListPublicEvents :many
+SELECT
+    e.id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    e.created_at,
+    e.updated_at,
+    vb.starts_at,
+    vb.ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.slug AS venue_slug,
+    v.city AS venue_city,
+    v.state AS venue_state,
+    v.timezone AS venue_timezone,
+    op.id AS organizer_id,
+    op.display_name AS organizer_display_name
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+JOIN organizer_profiles op ON op.id = e.organizer_profile_id
+WHERE e.status = 'active'
+  AND vb.status = 'active'
+  AND (
+    $1::text IS NULL
+    OR e.title ILIKE '%' || $1::text || '%'
+    OR e.description ILIKE '%' || $1::text || '%'
+  )
+  AND ($2::text IS NULL OR lower(v.city) = lower($2::text))
+  AND ($3::uuid IS NULL OR vb.venue_id = $3::uuid)
+  AND ($4::uuid IS NULL OR e.organizer_profile_id = $4::uuid)
+  AND ($5::timestamptz IS NULL OR vb.starts_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR vb.starts_at <= $6::timestamptz)
+  AND ($7::text IS NULL OR e.booking_status = $7::text)
+ORDER BY
+  CASE WHEN $8::text = 'starts_at_desc' THEN vb.starts_at END DESC,
+  CASE WHEN $8::text = 'created_at_desc' THEN e.created_at END DESC,
+  CASE WHEN COALESCE($8::text, 'starts_at_asc') = 'starts_at_asc' THEN vb.starts_at END ASC,
+  e.id ASC
+`
+
+type ListPublicEventsParams struct {
+	Query         pgtype.Text        `db:"query" json:"query"`
+	City          pgtype.Text        `db:"city" json:"city"`
+	VenueID       pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	OrganizerID   pgtype.UUID        `db:"organizer_id" json:"organizer_id"`
+	StartsAfter   pgtype.Timestamptz `db:"starts_after" json:"starts_after"`
+	StartsBefore  pgtype.Timestamptz `db:"starts_before" json:"starts_before"`
+	BookingStatus pgtype.Text        `db:"booking_status" json:"booking_status"`
+	Sort          pgtype.Text        `db:"sort" json:"sort"`
+}
+
+type ListPublicEventsRow struct {
+	ID                   pgtype.UUID        `db:"id" json:"id"`
+	Title                string             `db:"title" json:"title"`
+	Description          string             `db:"description" json:"description"`
+	Status               string             `db:"status" json:"status"`
+	BookingStatus        string             `db:"booking_status" json:"booking_status"`
+	CreatedAt            pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	StartsAt             pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt               pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	VenueID              pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName            string             `db:"venue_name" json:"venue_name"`
+	VenueSlug            string             `db:"venue_slug" json:"venue_slug"`
+	VenueCity            string             `db:"venue_city" json:"venue_city"`
+	VenueState           string             `db:"venue_state" json:"venue_state"`
+	VenueTimezone        string             `db:"venue_timezone" json:"venue_timezone"`
+	OrganizerID          pgtype.UUID        `db:"organizer_id" json:"organizer_id"`
+	OrganizerDisplayName string             `db:"organizer_display_name" json:"organizer_display_name"`
+}
+
+func (q *Queries) ListPublicEvents(ctx context.Context, arg ListPublicEventsParams) ([]ListPublicEventsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicEvents,
+		arg.Query,
+		arg.City,
+		arg.VenueID,
+		arg.OrganizerID,
+		arg.StartsAfter,
+		arg.StartsBefore,
+		arg.BookingStatus,
+		arg.Sort,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicEventsRow{}
+	for rows.Next() {
+		var i ListPublicEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.BookingStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.VenueID,
+			&i.VenueName,
+			&i.VenueSlug,
+			&i.VenueCity,
+			&i.VenueState,
+			&i.VenueTimezone,
+			&i.OrganizerID,
+			&i.OrganizerDisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicEventsByOrganizer = `-- name: ListPublicEventsByOrganizer :many
+SELECT
+    e.id,
+    e.title,
+    e.description,
+    e.status,
+    e.booking_status,
+    e.created_at,
+    e.updated_at,
+    vb.starts_at,
+    vb.ends_at,
+    v.id AS venue_id,
+    v.name AS venue_name,
+    v.slug AS venue_slug,
+    v.city AS venue_city,
+    v.state AS venue_state,
+    v.timezone AS venue_timezone
+FROM events e
+JOIN venue_bookings vb ON vb.id = e.venue_booking_id
+JOIN venues v ON v.id = vb.venue_id
+JOIN organizer_profiles op ON op.id = e.organizer_profile_id
+WHERE e.organizer_profile_id = $1
+  AND op.status = 'active'
+  AND e.status = 'active'
+  AND vb.status = 'active'
+ORDER BY vb.starts_at ASC, e.id ASC
+`
+
+type ListPublicEventsByOrganizerRow struct {
+	ID            pgtype.UUID        `db:"id" json:"id"`
+	Title         string             `db:"title" json:"title"`
+	Description   string             `db:"description" json:"description"`
+	Status        string             `db:"status" json:"status"`
+	BookingStatus string             `db:"booking_status" json:"booking_status"`
+	CreatedAt     pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	StartsAt      pgtype.Timestamptz `db:"starts_at" json:"starts_at"`
+	EndsAt        pgtype.Timestamptz `db:"ends_at" json:"ends_at"`
+	VenueID       pgtype.UUID        `db:"venue_id" json:"venue_id"`
+	VenueName     string             `db:"venue_name" json:"venue_name"`
+	VenueSlug     string             `db:"venue_slug" json:"venue_slug"`
+	VenueCity     string             `db:"venue_city" json:"venue_city"`
+	VenueState    string             `db:"venue_state" json:"venue_state"`
+	VenueTimezone string             `db:"venue_timezone" json:"venue_timezone"`
+}
+
+func (q *Queries) ListPublicEventsByOrganizer(ctx context.Context, organizerProfileID pgtype.UUID) ([]ListPublicEventsByOrganizerRow, error) {
+	rows, err := q.db.Query(ctx, listPublicEventsByOrganizer, organizerProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicEventsByOrganizerRow{}
+	for rows.Next() {
+		var i ListPublicEventsByOrganizerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.BookingStatus,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.VenueID,
+			&i.VenueName,
+			&i.VenueSlug,
+			&i.VenueCity,
+			&i.VenueState,
+			&i.VenueTimezone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicEventsByVenue = `-- name: ListPublicEventsByVenue :many
 SELECT e.id, e.organizer_profile_id, e.title, e.description, e.status, e.booking_status, e.created_at, e.updated_at, e.venue_booking_id
 FROM events e
@@ -367,6 +917,74 @@ func (q *Queries) ListPublicEventsByVenue(ctx context.Context, venueID pgtype.UU
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.VenueBookingID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTicketCategoriesWithInventoryForEvent = `-- name: ListTicketCategoriesWithInventoryForEvent :many
+SELECT
+    tc.id,
+    tc.event_id,
+    tc.name,
+    tc.price_minor,
+    tc.currency,
+    tc.capacity,
+    tc.is_active,
+    i.reserved_quantity,
+    i.sold_quantity,
+    (tc.capacity - i.reserved_quantity - i.sold_quantity)::integer AS available_quantity,
+    tc.created_at,
+    tc.updated_at
+FROM ticket_categories tc
+JOIN inventory i ON i.ticket_category_id = tc.id
+WHERE tc.event_id = $1
+ORDER BY tc.price_minor ASC, tc.created_at ASC
+`
+
+type ListTicketCategoriesWithInventoryForEventRow struct {
+	ID                pgtype.UUID        `db:"id" json:"id"`
+	EventID           pgtype.UUID        `db:"event_id" json:"event_id"`
+	Name              string             `db:"name" json:"name"`
+	PriceMinor        int64              `db:"price_minor" json:"price_minor"`
+	Currency          string             `db:"currency" json:"currency"`
+	Capacity          int32              `db:"capacity" json:"capacity"`
+	IsActive          bool               `db:"is_active" json:"is_active"`
+	ReservedQuantity  int32              `db:"reserved_quantity" json:"reserved_quantity"`
+	SoldQuantity      int32              `db:"sold_quantity" json:"sold_quantity"`
+	AvailableQuantity int32              `db:"available_quantity" json:"available_quantity"`
+	CreatedAt         pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+}
+
+func (q *Queries) ListTicketCategoriesWithInventoryForEvent(ctx context.Context, eventID pgtype.UUID) ([]ListTicketCategoriesWithInventoryForEventRow, error) {
+	rows, err := q.db.Query(ctx, listTicketCategoriesWithInventoryForEvent, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTicketCategoriesWithInventoryForEventRow{}
+	for rows.Next() {
+		var i ListTicketCategoriesWithInventoryForEventRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.Name,
+			&i.PriceMinor,
+			&i.Currency,
+			&i.Capacity,
+			&i.IsActive,
+			&i.ReservedQuantity,
+			&i.SoldQuantity,
+			&i.AvailableQuantity,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
