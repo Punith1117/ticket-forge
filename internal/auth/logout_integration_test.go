@@ -61,6 +61,8 @@ func formatUUID(b [16]byte) string {
 // --- Service-level logout tests ---
 
 func TestLogout_RevokesCurrentSession(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -91,6 +93,8 @@ func TestLogout_RevokesCurrentSession(t *testing.T) {
 }
 
 func TestLogout_RevokedSessionCannotAuthenticate(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -114,6 +118,8 @@ func TestLogout_RevokedSessionCannotAuthenticate(t *testing.T) {
 }
 
 func TestLogout_DoesNotRevokeOtherSessions(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -152,6 +158,8 @@ func newLogoutTestServer(t *testing.T, service *auth.Service) *httptest.Server {
 }
 
 func TestHTTP_Logout_ClearsCookieAndRevokesSession(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -215,6 +223,8 @@ func TestHTTP_Logout_ClearsCookieAndRevokesSession(t *testing.T) {
 }
 
 func TestHTTP_Logout_WithoutSession_Returns401(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -250,6 +260,8 @@ func TestHTTP_Logout_WithoutSession_Returns401(t *testing.T) {
 }
 
 func TestHTTP_Logout_CookieSecurityAttributes(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return

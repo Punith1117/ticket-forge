@@ -2,15 +2,12 @@ package database_test
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/database/sqlc"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -18,89 +15,29 @@ import (
 func setupTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	cfg := database.ConfigFromEnv()
-
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test db: %v", err)
-	}
-
-	// Clean transient test data
-	_, err = pool.Exec(ctx, `
-		DELETE FROM payment_webhook_events;
-		DELETE FROM refunds;
-		DELETE FROM bookings;
-		DELETE FROM payment_attempts;
-		DELETE FROM reservations;
-		DELETE FROM inventory;
-		DELETE FROM ticket_categories;
-		DELETE FROM events;
-		DELETE FROM venue_bookings;
-		DELETE FROM organizer_profiles;
-		DELETE FROM sessions;
-		DELETE FROM password_reset_tokens;
-		DELETE FROM idempotency_records;
-		DELETE FROM users;
-		DELETE FROM registration_verification_challenges;
-		DELETE FROM outbox_events;
-	`)
-	if err != nil {
-		pool.Close()
-		t.Fatalf("failed to clean test database: %v", err)
-	}
-
+	pool := testdb.New(t)
+	testfixtures.SeedVenues(t, context.Background(), pool)
 	return pool
 }
 
 func loadSeeds(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	seedPath := filepath.Join("..", "..", "db", "seeds", "001_venues.sql")
-	seedSQL, err := os.ReadFile(seedPath)
-	if err != nil {
-		t.Fatalf("failed to read seed file: %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if _, err := pool.Exec(ctx, string(seedSQL)); err != nil {
-		t.Fatalf("failed to apply seed data: %v", err)
-	}
+	testfixtures.SeedVenues(t, context.Background(), pool)
 }
 
 func createTestUserAndOrganizer(t *testing.T, ctx context.Context, pool *pgxpool.Pool, email string) (userID string, organizerID string) {
 	t.Helper()
-	uniqueEmail := fmt.Sprintf("%d_%s", time.Now().UnixNano(), email)
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Organizer User')
-		RETURNING id::text
-	`, uniqueEmail).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to insert test user: %v", err)
-	}
 
-	err = pool.QueryRow(ctx, `
-		INSERT INTO organizer_profiles (user_id, display_name)
-		VALUES ($1, 'Test Org')
-		RETURNING id::text
-	`, userID).Scan(&organizerID)
-	if err != nil {
-		t.Fatalf("failed to insert test organizer: %v", err)
-	}
+	user := testfixtures.NewUser(pool).
+		WithEmail(email).
+		WithDisplayName("Organizer User").
+		Create(t, ctx)
+	org := testfixtures.NewOrganizer(pool).
+		WithUserID(user.ID).
+		WithDisplayName("Test Org").
+		Create(t, ctx)
 
-	return userID, organizerID
+	return user.ID, org.ID
 }
 
 func createTestVenueBooking(
@@ -114,25 +51,17 @@ func createTestVenueBooking(
 ) string {
 	t.Helper()
 
-	var bookingID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO venue_bookings (
-			organizer_profile_id,
-			venue_id,
-			starts_at,
-			ends_at
-		)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id::text
-	`, organizerID, venueID, startsAt, endsAt).Scan(&bookingID)
-	if err != nil {
-		t.Fatalf("failed to create test venue booking: %v", err)
-	}
-
-	return bookingID
+	return testfixtures.NewVenueBooking(pool).
+		WithOrganizerID(organizerID).
+		WithVenueID(venueID).
+		WithStartsAt(startsAt).
+		WithEndsAt(endsAt).
+		Create(t, ctx).ID
 }
 
 func TestSeedsApplication(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -151,6 +80,8 @@ func TestSeedsApplication(t *testing.T) {
 }
 
 func TestVenueScheduleOverlapConstraint(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 	loadSeeds(t, pool)
@@ -210,6 +141,8 @@ func TestVenueScheduleOverlapConstraint(t *testing.T) {
 }
 
 func TestInvalidStateConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -243,6 +176,8 @@ func TestInvalidStateConstraints(t *testing.T) {
 }
 
 func TestInvalidInventoryQuantities(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -296,6 +231,8 @@ func TestInvalidInventoryQuantities(t *testing.T) {
 }
 
 func TestUniqueReservationToBookingRelationship(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -433,6 +370,8 @@ func TestUniqueReservationToBookingRelationship(t *testing.T) {
 }
 
 func TestForeignKeyRestrictions(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 	loadSeeds(t, pool)
@@ -499,6 +438,8 @@ func TestForeignKeyRestrictions(t *testing.T) {
 }
 
 func TestSQLCQueries(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 	loadSeeds(t, pool)
@@ -544,6 +485,8 @@ func TestSQLCQueries(t *testing.T) {
 }
 
 func TestAuthenticationEmailNormalizationAndUniqueness(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -586,6 +529,8 @@ func TestAuthenticationEmailNormalizationAndUniqueness(t *testing.T) {
 }
 
 func TestTokenHashConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -645,6 +590,8 @@ func TestTokenHashConstraints(t *testing.T) {
 }
 
 func TestRegistrationChallengesWithoutUsers(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -683,6 +630,8 @@ func TestRegistrationChallengesWithoutUsers(t *testing.T) {
 }
 
 func TestPasswordResetTokenRequiresUser(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -705,6 +654,8 @@ func TestPasswordResetTokenRequiresUser(t *testing.T) {
 }
 
 func TestSessionConstraintsIntegrity(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -736,6 +687,8 @@ func TestSessionConstraintsIntegrity(t *testing.T) {
 }
 
 func TestObsoleteEmailVerificationStateDisallowed(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -776,6 +729,8 @@ func TestObsoleteEmailVerificationStateDisallowed(t *testing.T) {
 }
 
 func TestOutboxStatusAndAttemptsConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -827,6 +782,8 @@ func TestOutboxStatusAndAttemptsConstraints(t *testing.T) {
 }
 
 func TestOutboxClaimAndLeaseConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -861,6 +818,8 @@ func TestOutboxClaimAndLeaseConstraints(t *testing.T) {
 }
 
 func TestOutboxPublishedConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -886,6 +845,8 @@ func TestOutboxPublishedConstraints(t *testing.T) {
 }
 
 func TestOutboxPayloadScrubbingAndDomainEvents(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 
@@ -947,6 +908,8 @@ func TestOutboxPayloadScrubbingAndDomainEvents(t *testing.T) {
 }
 
 func TestPaymentWebhookEventsSchemaConstraints(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	defer pool.Close()
 

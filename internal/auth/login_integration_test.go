@@ -50,6 +50,8 @@ func createVerifiedUser(t *testing.T, pool *pgxpool.Pool, service *auth.Service,
 }
 
 func TestLogin_Success(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -79,6 +81,8 @@ func TestLogin_Success(t *testing.T) {
 }
 
 func TestLogin_WrongPassword(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -95,6 +99,8 @@ func TestLogin_WrongPassword(t *testing.T) {
 }
 
 func TestLogin_UnknownEmail(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -108,6 +114,8 @@ func TestLogin_UnknownEmail(t *testing.T) {
 }
 
 func TestLogin_EmptyPassword(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -124,6 +132,8 @@ func TestLogin_EmptyPassword(t *testing.T) {
 }
 
 func TestLogin_InvalidEmail(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -137,6 +147,8 @@ func TestLogin_InvalidEmail(t *testing.T) {
 }
 
 func TestLogin_NoSessionOnFailure(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -157,6 +169,8 @@ func TestLogin_NoSessionOnFailure(t *testing.T) {
 }
 
 func TestLogin_ExactlyOneSessionOnSuccess(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -180,6 +194,8 @@ func TestLogin_ExactlyOneSessionOnSuccess(t *testing.T) {
 }
 
 func TestLogin_TokenHashStoredNotRawToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -210,6 +226,8 @@ func TestLogin_TokenHashStoredNotRawToken(t *testing.T) {
 }
 
 func TestLogin_SessionExpirationPersisted(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -245,6 +263,8 @@ func TestLogin_SessionExpirationPersisted(t *testing.T) {
 }
 
 func TestLogin_ConcurrentLoginProducesIndependentSessions(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -300,6 +320,8 @@ func TestLogin_ConcurrentLoginProducesIndependentSessions(t *testing.T) {
 // --- HTTP handler integration tests ---
 
 func TestHTTP_Login_CorrectStatusCodes(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -346,6 +368,8 @@ func TestHTTP_Login_CorrectStatusCodes(t *testing.T) {
 }
 
 func TestHTTP_Login_CookiePresentOnSuccess(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -382,6 +406,8 @@ func TestHTTP_Login_CookiePresentOnSuccess(t *testing.T) {
 }
 
 func TestHTTP_Login_CookieAttributesOnSuccess(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -433,6 +459,8 @@ func TestHTTP_Login_CookieAttributesOnSuccess(t *testing.T) {
 }
 
 func TestHTTP_Login_NoCookieOnFailure(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -463,6 +491,8 @@ func TestHTTP_Login_NoCookieOnFailure(t *testing.T) {
 }
 
 func TestHTTP_Login_NoTokenInResponseBody(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return

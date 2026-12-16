@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/outbox"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,36 +17,13 @@ import (
 func setupIntegrationDB(t *testing.T) (*pgxpool.Pool, *outbox.PGRepository) {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		testDB = "ticketforge_test"
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Skipf("skipping PostgreSQL integration test (database unreachable: %v)", err)
-		return nil, nil
-	}
-
-	// Clean transient outbox events
-	_, err = pool.Exec(ctx, "DELETE FROM outbox_events;")
-	if err != nil {
-		pool.Close()
-		t.Fatalf("failed to clean outbox_events table: %v", err)
-	}
-
-	repo := outbox.NewPGRepository(pool)
-	return pool, repo
+	pool := testdb.New(t)
+	return pool, outbox.NewPGRepository(pool)
 }
 
 func TestPGRepository_ClaimEligibleEvents(t *testing.T) {
+	t.Parallel()
+
 	pool, repo := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -131,6 +106,8 @@ func TestPGRepository_ClaimEligibleEvents(t *testing.T) {
 }
 
 func TestPGRepository_StaleClaimTokenUpdateRejected(t *testing.T) {
+	t.Parallel()
+
 	pool, repo := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -208,6 +185,8 @@ func TestPGRepository_StaleClaimTokenUpdateRejected(t *testing.T) {
 }
 
 func TestPGRepository_EncryptedPayloadScrubbing(t *testing.T) {
+	t.Parallel()
+
 	pool, repo := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -272,6 +251,8 @@ func TestPGRepository_EncryptedPayloadScrubbing(t *testing.T) {
 }
 
 func TestPGRepository_ConcurrentClaimsWithSkipLocked(t *testing.T) {
+	t.Parallel()
+
 	pool, repo := setupIntegrationDB(t)
 	if pool == nil {
 		return

@@ -2,12 +2,10 @@ package testfixtures_test
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
 	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,28 +17,12 @@ func setupTestDB(t *testing.T) *pgxpool.Pool {
 		t.Skip("skipping integration test in short mode")
 	}
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	return pool
+	return testdb.New(t)
 }
 
 func TestBuilders_DefaultsAndAutoChaining(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	ctx := context.Background()
 
@@ -58,6 +40,8 @@ func TestBuilders_DefaultsAndAutoChaining(t *testing.T) {
 }
 
 func TestBuilders_CustomizationsAndTx(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 	ctx := context.Background()
 

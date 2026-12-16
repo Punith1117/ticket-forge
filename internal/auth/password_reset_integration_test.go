@@ -15,6 +15,8 @@ import (
 )
 
 func TestService_RequestPasswordReset_ExistingUser(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -94,6 +96,8 @@ func TestService_RequestPasswordReset_ExistingUser(t *testing.T) {
 }
 
 func TestService_RequestPasswordReset_NonexistentUser(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -125,6 +129,8 @@ func TestService_RequestPasswordReset_NonexistentUser(t *testing.T) {
 }
 
 func TestService_RequestPasswordReset_Cooldown(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -164,6 +170,8 @@ func TestService_RequestPasswordReset_Cooldown(t *testing.T) {
 }
 
 func TestService_RequestPasswordReset_ConcurrentRequests(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -211,6 +219,8 @@ func TestService_RequestPasswordReset_ConcurrentRequests(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_Success(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -313,6 +323,8 @@ func TestService_CompletePasswordReset_Success(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_InvalidToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -327,6 +339,8 @@ func TestService_CompletePasswordReset_InvalidToken(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_ExpiredToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -357,6 +371,8 @@ func TestService_CompletePasswordReset_ExpiredToken(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_AlreadyConsumedToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -388,6 +404,8 @@ func TestService_CompletePasswordReset_AlreadyConsumedToken(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_CrossPurpose_RegistrationTokenCannotReset(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -415,6 +433,8 @@ func TestService_CompletePasswordReset_CrossPurpose_RegistrationTokenCannotReset
 }
 
 func TestService_CompleteRegistration_CrossPurpose_PasswordResetTokenCannotRegister(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -444,6 +464,8 @@ func TestService_CompleteRegistration_CrossPurpose_PasswordResetTokenCannotRegis
 }
 
 func TestService_CompletePasswordReset_ConcurrentAttempts(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -487,6 +509,8 @@ func TestService_CompletePasswordReset_ConcurrentAttempts(t *testing.T) {
 }
 
 func TestService_CompletePasswordReset_WeakPasswordRejected_TokenUnconsumed(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return

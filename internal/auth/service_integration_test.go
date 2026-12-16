@@ -8,69 +8,25 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/auth"
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/outbox"
 	"github.com/Punith1117/ticket-forge/internal/security"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func setupIntegrationDB(t *testing.T) (*pgxpool.Pool, *auth.Service, *security.TokenEncrypter) {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		testDB = "ticketforge_test"
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Skipf("skipping PostgreSQL integration test (database unreachable: %v)", err)
-		return nil, nil, nil
-	}
-
-	// Clean test tables in foreign-key dependency order.
-	_, err = pool.Exec(ctx, `
-		DELETE FROM password_reset_tokens;
-		DELETE FROM sessions;
-		DELETE FROM registration_verification_challenges;
-		DELETE FROM outbox_events;
-
-		DELETE FROM payment_webhook_events;
-		DELETE FROM refunds;
-		DELETE FROM bookings;
-		DELETE FROM payment_attempts;
-		DELETE FROM reservations;
-		DELETE FROM inventory;
-		DELETE FROM ticket_categories;
-		DELETE FROM events;
-		DELETE FROM venue_bookings;
-		DELETE FROM organizer_profiles;
-
-		DELETE FROM users;
-	`)
-	if err != nil {
-		pool.Close()
-		t.Fatalf("failed to clean test tables: %v", err)
-	}
-
+	pool := testdb.New(t)
 	encrypter := newTestEncrypter(t)
 	service, err := auth.NewService(pool, encrypter)
 	if err != nil {
-		pool.Close()
 		t.Fatalf("failed to create auth service: %v", err)
 	}
 
@@ -78,6 +34,8 @@ func setupIntegrationDB(t *testing.T) (*pgxpool.Pool, *auth.Service, *security.T
 }
 
 func TestService_RequestRegistration_ValidEmail(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -152,6 +110,8 @@ func TestService_RequestRegistration_ValidEmail(t *testing.T) {
 }
 
 func TestService_RequestRegistration_GenericResponseForExistingUser(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -162,16 +122,13 @@ func TestService_RequestRegistration_GenericResponseForExistingUser(t *testing.T
 	existingEmail := "existing@example.com"
 
 	// Pre-create user account
-	_, err := pool.Exec(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Existing User')
-	`, existingEmail)
-	if err != nil {
-		t.Fatalf("failed to insert existing user: %v", err)
-	}
+	testfixtures.NewUser(pool).
+		WithEmail(existingEmail).
+		WithDisplayName("Existing User").
+		Create(t, ctx)
 
 	// Request registration for existing user -> must return nil (generic response)
-	err = service.RequestRegistration(ctx, existingEmail)
+	err := service.RequestRegistration(ctx, existingEmail)
 	if err != nil {
 		t.Fatalf("expected generic success for existing user, got error: %v", err)
 	}
@@ -192,6 +149,8 @@ func TestService_RequestRegistration_GenericResponseForExistingUser(t *testing.T
 }
 
 func TestService_RequestRegistration_ResendCooldown(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -215,6 +174,8 @@ func TestService_RequestRegistration_ResendCooldown(t *testing.T) {
 }
 
 func TestService_RequestRegistration_MultipleOutstandingChallenges(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -247,6 +208,8 @@ func TestService_RequestRegistration_MultipleOutstandingChallenges(t *testing.T)
 }
 
 func TestService_RequestRegistration_ConcurrentRequests(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -293,6 +256,8 @@ func TestService_RequestRegistration_ConcurrentRequests(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_Success(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -369,6 +334,8 @@ func TestService_CompleteRegistration_Success(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_InvalidToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -384,6 +351,8 @@ func TestService_CompleteRegistration_InvalidToken(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_ExpiredToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -408,6 +377,8 @@ func TestService_CompleteRegistration_ExpiredToken(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_AlreadyConsumedToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -437,6 +408,8 @@ func TestService_CompleteRegistration_AlreadyConsumedToken(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_ConcurrentSameToken(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -485,6 +458,8 @@ func TestService_CompleteRegistration_ConcurrentSameToken(t *testing.T) {
 }
 
 func TestService_CompleteRegistration_DuplicateEmail(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -533,6 +508,8 @@ func TestService_CompleteRegistration_DuplicateEmail(t *testing.T) {
 }
 
 func TestHTTP_FullRegistrationWorkflow(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return

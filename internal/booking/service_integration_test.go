@@ -3,16 +3,12 @@ package booking_test
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/booking"
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/event"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -28,46 +24,21 @@ type bookingTestFixture struct {
 func setupBookingIntegrationDB(t *testing.T) *bookingTestFixture {
 	t.Helper()
 
-	config.Load("../../.env")
+	ctx := context.Background()
+	pool := testdb.New(t)
+	testfixtures.SeedVenues(t, ctx, pool)
 
-	cfg := database.ConfigFromEnv()
+	customerID := testfixtures.NewUser(pool).WithDisplayName("Booking Test User").Create(t, ctx).ID
+	organizerID := testfixtures.NewOrganizer(pool).
+		WithUserID(customerID).
+		WithDisplayName("Booking Test Organizer").
+		Create(t, ctx).ID
 
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	seedPath := filepath.Join("..", "..", "db", "seeds", "001_venues.sql")
-	seedSQL, err := os.ReadFile(seedPath)
-	if err != nil {
-		t.Fatalf("failed to read venue seeds: %v", err)
-	}
-
-	if _, err := pool.Exec(ctx, string(seedSQL)); err != nil {
-		t.Fatalf("failed to apply venue seeds: %v", err)
-	}
-
-	customerID := createBookingTestUser(t, ctx, pool)
-	organizerID := createBookingTestOrganizer(t, ctx, pool, customerID)
-
-	venueID, venueCapacity := getBookingTestVenue(t, ctx, pool)
-	venueBookingID := createBookingTestVenueBooking(
-		t,
-		ctx,
-		pool,
-		organizerID,
-		venueID,
-	)
+	venue := testfixtures.GetActiveVenue(t, ctx, pool)
+	venueBookingID := testfixtures.NewVenueBooking(pool).
+		WithOrganizerID(organizerID).
+		WithVenueID(venue.ID).
+		Create(t, ctx).ID
 
 	eventService, err := event.NewService(pool)
 	if err != nil {
@@ -87,7 +58,7 @@ func setupBookingIntegrationDB(t *testing.T) *bookingTestFixture {
 				{
 					Name:       "General",
 					PriceMinor: 50000,
-					Capacity:   min(10, venueCapacity),
+					Capacity:   min(10, venue.Capacity),
 				},
 			},
 		},
@@ -110,122 +81,6 @@ func setupBookingIntegrationDB(t *testing.T) *bookingTestFixture {
 		eventID:    eventResponse.Event.ID,
 		categoryID: categoryID,
 	}
-}
-
-func createBookingTestUser(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-) string {
-	t.Helper()
-
-	email := fmt.Sprintf("booking_%s@example.com", uuid.NewString())
-
-	var userID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Booking Test User')
-		RETURNING id::text
-	`, email).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-
-	return userID
-}
-
-func createBookingTestOrganizer(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	userID string,
-) string {
-	t.Helper()
-
-	var organizerID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO organizer_profiles (user_id, display_name)
-		VALUES ($1, 'Booking Test Organizer')
-		RETURNING id::text
-	`, userID).Scan(&organizerID)
-	if err != nil {
-		t.Fatalf("failed to create test organizer: %v", err)
-	}
-
-	return organizerID
-}
-
-func getBookingTestVenue(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-) (string, int32) {
-	t.Helper()
-
-	var venueID string
-	var capacity int32
-
-	err := pool.QueryRow(ctx, `
-		SELECT id::text, capacity
-		FROM venues
-		WHERE is_active = true
-		ORDER BY id
-		LIMIT 1
-	`).Scan(&venueID, &capacity)
-	if err != nil {
-		t.Fatalf("failed to retrieve active venue: %v", err)
-	}
-
-	return venueID, capacity
-}
-
-func createBookingTestVenueBooking(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	organizerID string,
-	venueID string,
-) string {
-	t.Helper()
-
-	var startsAt time.Time
-
-	err := pool.QueryRow(ctx, `
-		SELECT
-			GREATEST(
-				COALESCE(MAX(ends_at), now()),
-				now() + interval '30 days'
-			) + interval '1 hour'
-		FROM venue_bookings
-		WHERE venue_id = $1
-		  AND status = 'active'
-	`, venueID).Scan(&startsAt)
-	if err != nil {
-		t.Fatalf("failed to calculate booking schedule: %v", err)
-	}
-
-	var bookingID string
-
-	err = pool.QueryRow(ctx, `
-		INSERT INTO venue_bookings (
-			organizer_profile_id,
-			venue_id,
-			starts_at,
-			ends_at
-		)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id::text
-	`,
-		organizerID,
-		venueID,
-		startsAt,
-		startsAt.Add(time.Hour),
-	).Scan(&bookingID)
-	if err != nil {
-		t.Fatalf("failed to create venue booking: %v", err)
-	}
-
-	return bookingID
 }
 
 func (f *bookingTestFixture) createReservation(
@@ -252,6 +107,8 @@ func (f *bookingTestFixture) createReservation(
 }
 
 func TestCreateReservation_LazyExpirationReleasesInventory(t *testing.T) {
+	t.Parallel()
+
 	f := setupBookingIntegrationDB(t)
 	ctx := context.Background()
 
@@ -328,6 +185,8 @@ func TestCreateReservation_LazyExpirationReleasesInventory(t *testing.T) {
 }
 
 func TestCreateReservation_DoesNotExpireActiveReservations(t *testing.T) {
+	t.Parallel()
+
 	f := setupBookingIntegrationDB(t)
 	ctx := context.Background()
 
@@ -380,6 +239,8 @@ func TestCreateReservation_DoesNotExpireActiveReservations(t *testing.T) {
 }
 
 func TestCreateReservation_InsufficientInventory(t *testing.T) {
+	t.Parallel()
+
 	f := setupBookingIntegrationDB(t)
 
 	// The test category has a capacity of at most 10.
@@ -403,6 +264,8 @@ func TestCreateReservation_InsufficientInventory(t *testing.T) {
 }
 
 func TestGetReservationStatus_LifecycleStates(t *testing.T) {
+	t.Parallel()
+
 	f := setupBookingIntegrationDB(t)
 	ctx := context.Background()
 
@@ -444,14 +307,12 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 	}
 
 	// 3. Held & payment pending -> PENDING, Payment != nil
-	attempt1 := uuid.NewString()
-	_, err = f.pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider, provider_order_reference)
-		VALUES ($1, $2, 50000, 'INR', 'pending', 'simulator', $3)
-	`, attempt1, res.ID, "ord_"+attempt1)
-	if err != nil {
-		t.Fatalf("failed to insert pending payment attempt: %v", err)
-	}
+	attempt1 := testfixtures.NewPaymentAttempt(f.pool).
+		WithReservationID(res.ID).
+		WithAmountMinor(50000).
+		WithStatus("pending").
+		WithProviderOrderReference("ord_" + uuid.NewString()).
+		Create(t, ctx).ID
 
 	status, err = f.service.GetReservationStatus(ctx, f.customerID, res.ID)
 	if err != nil {
@@ -495,22 +356,18 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 	}
 
 	// 6. Expired & payment succeeded & refund pending -> REFUND_PENDING -> REFUNDED
-	attempt2 := uuid.NewString()
-	_, err = f.pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider, provider_order_reference, completed_at)
-		VALUES ($1, $2, 50000, 'INR', 'succeeded', 'simulator', $3, now())
-	`, attempt2, res.ID, "ord_"+attempt2)
-	if err != nil {
-		t.Fatalf("failed to insert succeeded payment attempt: %v", err)
-	}
-	refundID := uuid.NewString()
-	_, err = f.pool.Exec(ctx, `
-		INSERT INTO refunds (id, payment_attempt_id, amount_minor, currency, status)
-		VALUES ($1, $2, 50000, 'INR', 'pending')
-	`, refundID, attempt2)
-	if err != nil {
-		t.Fatalf("failed to insert refund: %v", err)
-	}
+	attempt2 := testfixtures.NewPaymentAttempt(f.pool).
+		WithReservationID(res.ID).
+		WithAmountMinor(50000).
+		WithStatus("succeeded").
+		WithProviderOrderReference("ord_" + uuid.NewString()).
+		WithCompletedNow().
+		Create(t, ctx).ID
+	refundID := testfixtures.NewRefund(f.pool).
+		WithPaymentAttemptID(attempt2).
+		WithAmountMinor(50000).
+		WithStatus("pending").
+		Create(t, ctx).ID
 
 	status, err = f.service.GetReservationStatus(ctx, f.customerID, res.ID)
 	if err != nil {
@@ -537,14 +394,13 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 
 	// 7. Confirmed reservation with booking -> CONFIRMED
 	res2 := createHeld(1)
-	attempt3 := uuid.NewString()
-	_, err = f.pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider, provider_order_reference, completed_at)
-		VALUES ($1, $2, 50000, 'INR', 'succeeded', 'simulator', $3, now())
-	`, attempt3, res2.ID, "ord_"+attempt3)
-	if err != nil {
-		t.Fatalf("failed to insert succeeded payment attempt for res2: %v", err)
-	}
+	attempt3 := testfixtures.NewPaymentAttempt(f.pool).
+		WithReservationID(res2.ID).
+		WithAmountMinor(50000).
+		WithStatus("succeeded").
+		WithProviderOrderReference("ord_" + uuid.NewString()).
+		WithCompletedNow().
+		Create(t, ctx).ID
 
 	tx, err := f.pool.Begin(ctx)
 	if err != nil {

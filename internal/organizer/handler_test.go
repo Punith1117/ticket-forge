@@ -5,41 +5,19 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/auth"
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/security"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func setupTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool
+	return testdb.New(t)
 }
 
 func setupAuthenticatedRequest(t *testing.T, pool *pgxpool.Pool) (*http.ServeMux, *http.Request, string) {
@@ -47,57 +25,12 @@ func setupAuthenticatedRequest(t *testing.T, pool *pgxpool.Pool) (*http.ServeMux
 
 	ctx := context.Background()
 
-	// Create an isolated user.
-	email := "organizer_test_" + time.Now().Format("20060102150405.000000000") + "@ticketforge.dev"
-
-	var userID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'test-hash', 'Test Organizer')
-		RETURNING id::text
-	`, email).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-
-	// Generate a real session token.
-	rawToken, err := security.GenerateToken()
-	if err != nil {
-		t.Fatalf("failed to generate session token: %v", err)
-	}
-
-	tokenHash := security.HashToken(rawToken)
-
-	_, err = pool.Exec(ctx, `
-		INSERT INTO sessions (user_id, token_hash, idle_expires_at, absolute_expires_at)
-		VALUES ($1, $2, now() + interval '30 minutes', now() + interval '7 days')
-	`, userID, tokenHash)
-	if err != nil {
-		t.Fatalf("failed to create test session: %v", err)
-	}
-
-	// Clean up only this test's records.
-	t.Cleanup(func() {
-		ctx := context.Background()
-
-		_, err := pool.Exec(ctx,
-			`DELETE FROM sessions WHERE user_id = $1`, userID)
-		if err != nil {
-			t.Errorf("failed to clean up sessions: %v", err)
-		}
-
-		_, err = pool.Exec(ctx,
-			`DELETE FROM organizer_profiles WHERE user_id = $1`, userID)
-		if err != nil {
-			t.Errorf("failed to clean up organizer profile: %v", err)
-		}
-
-		_, err = pool.Exec(ctx,
-			`DELETE FROM users WHERE id = $1`, userID)
-		if err != nil {
-			t.Errorf("failed to clean up user: %v", err)
-		}
-	})
+	userID := testfixtures.NewUser(pool).
+		WithDisplayName("Test Organizer").
+		Create(t, ctx).ID
+	rawToken := testfixtures.NewSession(pool).
+		WithUserID(userID).
+		Create(t, ctx).RawToken
 
 	// Construct the real authentication service and handler.
 	keyRing, err := security.NewKeyRing(1, map[int][]byte{
@@ -143,6 +76,8 @@ func setupAuthenticatedRequest(t *testing.T, pool *pgxpool.Pool) (*http.ServeMux
 }
 
 func TestCreateProfile(t *testing.T) {
+	t.Parallel()
+
 	pool := setupTestDB(t)
 
 	t.Run("unauthenticated", func(t *testing.T) {

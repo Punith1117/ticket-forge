@@ -15,6 +15,8 @@ import (
 )
 
 func TestHandler_PasswordResetRequest_InvalidJSON(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/request", bytes.NewBufferString("{invalid-json"))
@@ -37,6 +39,8 @@ func TestHandler_PasswordResetRequest_InvalidJSON(t *testing.T) {
 }
 
 func TestHandler_PasswordResetRequest_InvalidEmail(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/request", mustMarshal(t, auth.PasswordResetRequest{Email: "not-an-email"}))
@@ -51,6 +55,8 @@ func TestHandler_PasswordResetRequest_InvalidEmail(t *testing.T) {
 }
 
 func TestHandler_PasswordResetComplete_InvalidJSON(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/complete", bytes.NewBufferString("{invalid-json"))
@@ -65,6 +71,8 @@ func TestHandler_PasswordResetComplete_InvalidJSON(t *testing.T) {
 }
 
 func TestHandler_PasswordResetComplete_EmptyToken(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/complete", mustMarshal(t, auth.PasswordResetCompleteRequest{
@@ -88,6 +96,8 @@ func TestHandler_PasswordResetComplete_EmptyToken(t *testing.T) {
 }
 
 func TestHandler_PasswordResetComplete_InvalidPassword(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/complete", mustMarshal(t, auth.PasswordResetCompleteRequest{
@@ -113,6 +123,8 @@ func TestHandler_PasswordResetComplete_InvalidPassword(t *testing.T) {
 // --- Anti-enumeration: Existing, Nonexistent, and Cooldown must return identical HTTP responses ---
 
 func TestHandler_PasswordResetRequest_AntiEnumeration(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		t.Skip("PostgreSQL unavailable")
@@ -169,6 +181,8 @@ func TestHandler_PasswordResetRequest_AntiEnumeration(t *testing.T) {
 // --- Rate Limiting on Password Reset Request ---
 
 func TestHandler_PasswordResetRequest_RateLimit_IP(t *testing.T) {
+	t.Parallel()
+
 	retryAfter := 45 * time.Second
 	stub := &stubLimiter{responses: []stubResult{denyResult(retryAfter)}}
 	h := newHandlerWithStub(t, stub)
@@ -189,6 +203,8 @@ func TestHandler_PasswordResetRequest_RateLimit_IP(t *testing.T) {
 }
 
 func TestHandler_PasswordResetRequest_RateLimit_Email(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{
 		allowResult(),                 // IP allows
 		denyResult(120 * time.Second), // Email denies
@@ -211,6 +227,8 @@ func TestHandler_PasswordResetRequest_RateLimit_Email(t *testing.T) {
 }
 
 func TestHandler_PasswordResetRequest_RateLimit_InfraFailure(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{errResult()}}
 	h := newHandlerWithStub(t, stub)
 
@@ -225,6 +243,8 @@ func TestHandler_PasswordResetRequest_RateLimit_InfraFailure(t *testing.T) {
 // --- Rate Limiting on Password Reset Complete ---
 
 func TestHandler_PasswordResetComplete_RateLimit_IP(t *testing.T) {
+	t.Parallel()
+
 	retryAfter := 30 * time.Second
 	stub := &stubLimiter{responses: []stubResult{denyResult(retryAfter)}}
 	// nil service proves handler returns before any service logic or Argon2id
@@ -245,6 +265,8 @@ func TestHandler_PasswordResetComplete_RateLimit_IP(t *testing.T) {
 }
 
 func TestHandler_PasswordResetComplete_RateLimit_Token(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{
 		allowResult(),                // IP allows
 		denyResult(60 * time.Second), // Token denies
@@ -266,6 +288,8 @@ func TestHandler_PasswordResetComplete_RateLimit_Token(t *testing.T) {
 }
 
 func TestHandler_PasswordResetComplete_RateLimit_InfraFailure(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{errResult()}}
 	h := newHandlerWithStub(t, stub)
 
@@ -280,6 +304,8 @@ func TestHandler_PasswordResetComplete_RateLimit_InfraFailure(t *testing.T) {
 // --- End-to-End Full Password Reset HTTP Workflow ---
 
 func TestHTTP_FullPasswordResetWorkflow(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		t.Skip("PostgreSQL unavailable")

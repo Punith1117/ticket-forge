@@ -13,6 +13,7 @@ import (
 	"github.com/Punith1117/ticket-forge/internal/event"
 	"github.com/Punith1117/ticket-forge/internal/outbox"
 	"github.com/Punith1117/ticket-forge/internal/payment"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -37,9 +38,10 @@ func (d *dummyProvider) Refund(ctx context.Context, req payment.RefundRequest) (
 }
 
 func TestCancelEvent_Integration(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	pool, service := setupIntegrationDB(t)
-	_, _ = pool.Exec(ctx, "DELETE FROM outbox_events WHERE event_type = $1", event.EventTypeEventCancellationRequested)
 
 	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
 	eventID := createTestEvent(t, ctx, pool, service, userID, organizerID)
@@ -119,9 +121,10 @@ func TestCancelEvent_Integration(t *testing.T) {
 }
 
 func TestEventCancellation_ImmediateGuardsAndWorkerBatching(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	pool, eventService := setupIntegrationDB(t)
-	_, _ = pool.Exec(ctx, "DELETE FROM outbox_events WHERE event_type = $1", event.EventTypeEventCancellationRequested)
 
 	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
 	eventID := createTestEvent(t, ctx, pool, eventService, userID, organizerID)
@@ -236,15 +239,13 @@ func TestEventCancellation_ImmediateGuardsAndWorkerBatching(t *testing.T) {
 	defer func() { _ = txLate.Rollback(ctx) }()
 
 	// Create dummy payment attempt for res1
-	dummyAttemptID := uuid.New()
-	_, err = txLate.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider)
-		VALUES ($1, $2, 2000, 'INR', 'succeeded', 'simulated')
-	`, dummyAttemptID, res1Resp.ID)
-	if err != nil {
-		t.Fatalf("failed to insert dummy payment attempt: %v", err)
-	}
-	lateConfirmResult, err := bookingService.ConfirmReservationPayment(ctx, txLate, res1Resp.ID, dummyAttemptID.String())
+	dummyAttemptID := testfixtures.NewPaymentAttempt(txLate).
+		WithReservationID(res1Resp.ID).
+		WithAmountMinor(2000).
+		WithStatus("succeeded").
+		WithProvider("simulated").
+		Create(t, ctx).ID
+	lateConfirmResult, err := bookingService.ConfirmReservationPayment(ctx, txLate, res1Resp.ID, dummyAttemptID)
 	if err != nil {
 		t.Fatalf("unexpected error from ConfirmReservationPayment: %v", err)
 	}
@@ -356,9 +357,10 @@ func TestEventCancellation_ImmediateGuardsAndWorkerBatching(t *testing.T) {
 }
 
 func TestEventCancellationSummary_FinancialReconciliation(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	pool, eventService := setupIntegrationDB(t)
-	_, _ = pool.Exec(ctx, "DELETE FROM outbox_events WHERE event_type = $1", event.EventTypeEventCancellationRequested)
 
 	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
 	eventID := createTestEvent(t, ctx, pool, eventService, userID, organizerID)
@@ -428,22 +430,18 @@ func TestEventCancellationSummary_FinancialReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create reservation B: %v", err)
 	}
-	attemptB1 := uuid.New()
-	_, err = pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider)
-		VALUES ($1, $2, 1000, 'INR', 'failed', 'simulated')
-	`, attemptB1, resBResp.ID)
-	if err != nil {
-		t.Fatalf("failed to insert attempt B1: %v", err)
-	}
-	attemptB2 := uuid.New()
-	_, err = pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider)
-		VALUES ($1, $2, 1000, 'INR', 'pending', 'simulated')
-	`, attemptB2, resBResp.ID)
-	if err != nil {
-		t.Fatalf("failed to insert attempt B2: %v", err)
-	}
+	testfixtures.NewPaymentAttempt(pool).
+		WithReservationID(resBResp.ID).
+		WithAmountMinor(1000).
+		WithStatus("failed").
+		WithProvider("simulated").
+		Create(t, ctx)
+	testfixtures.NewPaymentAttempt(pool).
+		WithReservationID(resBResp.ID).
+		WithAmountMinor(1000).
+		WithStatus("pending").
+		WithProvider("simulated").
+		Create(t, ctx)
 
 	// 3. Customer C: Will have a late payment with NO booking (automatic refund)
 	custCID, _ := createTestUserAndOrganizer(t, ctx, pool)
@@ -454,14 +452,13 @@ func TestEventCancellationSummary_FinancialReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create reservation C: %v", err)
 	}
-	attemptC := uuid.New()
-	_, err = pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider)
-		VALUES ($1, $2, 3000, 'INR', 'succeeded', 'simulated')
-	`, attemptC, resCResp.ID)
-	if err != nil {
-		t.Fatalf("failed to insert attempt C: %v", err)
-	}
+	attemptCStr := testfixtures.NewPaymentAttempt(pool).
+		WithReservationID(resCResp.ID).
+		WithAmountMinor(3000).
+		WithStatus("succeeded").
+		WithProvider("simulated").
+		Create(t, ctx).ID
+	attemptC := uuid.MustParse(attemptCStr)
 
 	// 4. Customer D: Will have a failed refund
 	custDID, _ := createTestUserAndOrganizer(t, ctx, pool)
@@ -472,14 +469,12 @@ func TestEventCancellationSummary_FinancialReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create reservation D: %v", err)
 	}
-	attemptD := uuid.New()
-	_, err = pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider)
-		VALUES ($1, $2, 1000, 'INR', 'succeeded', 'simulated')
-	`, attemptD, resDResp.ID)
-	if err != nil {
-		t.Fatalf("failed to insert attempt D: %v", err)
-	}
+	attemptD := testfixtures.NewPaymentAttempt(pool).
+		WithReservationID(resDResp.ID).
+		WithAmountMinor(1000).
+		WithStatus("succeeded").
+		WithProvider("simulated").
+		Create(t, ctx).ID
 
 	// Now Cancel the Event (Transaction 1)
 	_, err = eventService.Cancel(ctx, userID, organizerID, eventID, uuid.NewString(), event.CancelEventRequest{
@@ -529,14 +524,12 @@ func TestEventCancellationSummary_FinancialReconciliation(t *testing.T) {
 	}
 
 	// For Customer D, insert a failed refund on attempt D
-	refundD := uuid.New()
-	_, err = pool.Exec(ctx, `
-		INSERT INTO refunds (id, payment_attempt_id, amount_minor, currency, status, failure_reason)
-		VALUES ($1, $2, 1000, 'INR', 'failed', 'bank rejected')
-	`, refundD, attemptD)
-	if err != nil {
-		t.Fatalf("failed to insert failed refund D: %v", err)
-	}
+	testfixtures.NewRefund(pool).
+		WithPaymentAttemptID(attemptD).
+		WithAmountMinor(1000).
+		WithStatus("failed").
+		WithFailureReason("bank rejected").
+		Create(t, ctx)
 
 	// Check Summary State 1:
 	// Booking A was cancelled, has pending refund (amount 2000)

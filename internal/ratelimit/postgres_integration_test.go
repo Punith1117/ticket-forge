@@ -3,50 +3,27 @@ package ratelimit_test
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/ratelimit"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func setupTestDB(t *testing.T) (*pgxpool.Pool, *ratelimit.PostgresLimiter, func()) {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		testDB = "ticketforge_test"
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Skipf("skipping PostgreSQL integration test (database unreachable: %v)", err)
-		return nil, nil, nil
-	}
+	pool := testdb.New(t)
 
 	limiter, err := ratelimit.NewPostgresLimiter(pool)
 	if err != nil {
-		pool.Close()
 		t.Fatalf("failed to create postgres limiter: %v", err)
 	}
 
-	cleanup := func() {
-		pool.Close()
-	}
-
-	return pool, limiter, cleanup
+	return pool, limiter, pool.Close
 }
 
 func deleteTestKeys(ctx context.Context, pool *pgxpool.Pool, prefix string) {
@@ -54,6 +31,8 @@ func deleteTestKeys(ctx context.Context, pool *pgxpool.Pool, prefix string) {
 }
 
 func TestPostgresLimiter_FirstTimeBucketCreation(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -98,6 +77,8 @@ func TestPostgresLimiter_FirstTimeBucketCreation(t *testing.T) {
 }
 
 func TestPostgresLimiter_MultipleRequests_And_Exhaustion(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -162,6 +143,8 @@ func TestPostgresLimiter_MultipleRequests_And_Exhaustion(t *testing.T) {
 }
 
 func TestPostgresLimiter_RefillAfterTimePasses(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -208,6 +191,8 @@ func TestPostgresLimiter_RefillAfterTimePasses(t *testing.T) {
 }
 
 func TestPostgresLimiter_CapacityCeiling(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -252,6 +237,8 @@ func TestPostgresLimiter_CapacityCeiling(t *testing.T) {
 }
 
 func TestPostgresLimiter_ConcurrentCreation(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -311,6 +298,8 @@ func TestPostgresLimiter_ConcurrentCreation(t *testing.T) {
 }
 
 func TestPostgresLimiter_ConcurrentRequests_OneBucket(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -375,6 +364,8 @@ func TestPostgresLimiter_ConcurrentRequests_OneBucket(t *testing.T) {
 }
 
 func TestPostgresLimiter_MultipleInstances_ShareState(t *testing.T) {
+	t.Parallel()
+
 	pool, limiterA, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -423,6 +414,8 @@ func TestPostgresLimiter_MultipleInstances_ShareState(t *testing.T) {
 }
 
 func TestPostgresLimiter_Cleanup(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return
@@ -480,6 +473,8 @@ func TestPostgresLimiter_Cleanup(t *testing.T) {
 }
 
 func TestPostgresLimiter_DatabaseErrors(t *testing.T) {
+	t.Parallel()
+
 	pool, limiter, teardown := setupTestDB(t)
 	if pool == nil {
 		return

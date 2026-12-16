@@ -114,6 +114,8 @@ func doPost(t *testing.T, handler http.HandlerFunc, path string, body any) *http
 // --- Check 2: Retry-After header present on 429 ----------------------------
 
 func TestHandler_RateLimit_RetryAfterHeaderOnDeny(t *testing.T) {
+	t.Parallel()
+
 	retryAfter := 42 * time.Second
 	stub := &stubLimiter{responses: []stubResult{denyResult(retryAfter)}}
 	h := newHandlerWithStub(t, stub)
@@ -148,6 +150,8 @@ func TestHandler_RateLimit_RetryAfterHeaderOnDeny(t *testing.T) {
 // --- Check 2: Retry-After fractional seconds rounded up --------------------
 
 func TestHandler_RateLimit_RetryAfterRoundedUp(t *testing.T) {
+	t.Parallel()
+
 	retryAfter := 500 * time.Millisecond // 0.5s → should round up to 1
 	stub := &stubLimiter{responses: []stubResult{denyResult(retryAfter)}}
 	h := newHandlerWithStub(t, stub)
@@ -167,6 +171,8 @@ func TestHandler_RateLimit_RetryAfterRoundedUp(t *testing.T) {
 // --- Check 4: Infrastructure failure → 500, not 429 -----------------------
 
 func TestHandler_RateLimit_InfraFailureReturns500_Login(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{errResult()}}
 	h := newHandlerWithStub(t, stub)
 
@@ -179,6 +185,8 @@ func TestHandler_RateLimit_InfraFailureReturns500_Login(t *testing.T) {
 }
 
 func TestHandler_RateLimit_InfraFailureReturns500_Register(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{errResult()}}
 	h := newHandlerWithStub(t, stub)
 
@@ -191,6 +199,8 @@ func TestHandler_RateLimit_InfraFailureReturns500_Register(t *testing.T) {
 }
 
 func TestHandler_RateLimit_InfraFailureReturns500_RegisterComplete(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{errResult()}}
 	h := newHandlerWithStub(t, stub)
 
@@ -217,6 +227,8 @@ func TestHandler_RateLimit_InfraFailureReturns500_RegisterComplete(t *testing.T)
 // called in the expected order: IP allow, then Login, then no failure-bucket call.
 
 func TestHandler_Login_CorrectCredentials_BypassFailureBucket(t *testing.T) {
+	t.Parallel()
+
 	// IP bucket allows (call 0). Failure bucket would deny (call 1) if reached.
 	// If correct credentials succeed, the failure-bucket Allow should never be called.
 	stub := &stubLimiter{responses: []stubResult{
@@ -256,6 +268,8 @@ func TestHandler_Login_CorrectCredentials_BypassFailureBucket(t *testing.T) {
 // must be 429 (not 401) and must not consume another token.
 
 func TestHandler_Login_ExhaustedFailureBucket_WrongCredentials_Returns429(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		t.Skip("PostgreSQL unavailable")
@@ -291,6 +305,8 @@ func TestHandler_Login_ExhaustedFailureBucket_WrongCredentials_Returns429(t *tes
 // --- Check 1: Six policies defined and all present in handler calls ---------
 
 func TestHandler_Login_CallsIPBucketBeforeAuth(t *testing.T) {
+	t.Parallel()
+
 	// IP bucket is the first call; deny it before auth runs.
 	stub := &stubLimiter{responses: []stubResult{denyResult(5 * time.Second)}}
 	h := newHandlerWithStub(t, stub)
@@ -311,6 +327,8 @@ func TestHandler_Login_CallsIPBucketBeforeAuth(t *testing.T) {
 }
 
 func TestHandler_Register_CallsIPThenEmailBucket(t *testing.T) {
+	t.Parallel()
+
 	// Allow IP, deny email bucket.
 	stub := &stubLimiter{responses: []stubResult{
 		allowResult(),               // IP bucket
@@ -330,6 +348,8 @@ func TestHandler_Register_CallsIPThenEmailBucket(t *testing.T) {
 }
 
 func TestHandler_RegisterComplete_CallsIPThenTokenBucket(t *testing.T) {
+	t.Parallel()
+
 	// Allow IP, deny token bucket.
 	stub := &stubLimiter{responses: []stubResult{
 		allowResult(),               // IP bucket
@@ -355,6 +375,8 @@ func TestHandler_RegisterComplete_CallsIPThenTokenBucket(t *testing.T) {
 // tried to call service methods it would panic (nil pointer).
 
 func TestHandler_RegisterComplete_RateLimitRejection_NoServiceCall(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{denyResult(10 * time.Second)}}
 	// nil service: any service call would panic, proving the handler returned early.
 	h := auth.NewHandler(nil, nil, false,
@@ -374,6 +396,8 @@ func TestHandler_RegisterComplete_RateLimitRejection_NoServiceCall(t *testing.T)
 // does not contain the raw email or IP as a substring.
 
 func TestHandler_RateLimit_BucketKeyDoesNotContainRawIdentifier(t *testing.T) {
+	t.Parallel()
+
 	secret := make([]byte, 32)
 	for i := range secret {
 		secret[i] = 0xAB
@@ -415,6 +439,8 @@ func TestHandler_RateLimit_BucketKeyDoesNotContainRawIdentifier(t *testing.T) {
 // --- Check 8: Retry-After is derived from limiter result, not recalculated ---
 
 func TestHandler_RateLimit_RetryAfterMatchesLimiterResult(t *testing.T) {
+	t.Parallel()
+
 	for _, secs := range []int{1, 5, 60, 120} {
 		t.Run(fmt.Sprintf("%ds", secs), func(t *testing.T) {
 			retryDur := time.Duration(secs) * time.Second
@@ -440,6 +466,8 @@ func TestHandler_RateLimit_RetryAfterMatchesLimiterResult(t *testing.T) {
 // Without a limiter configured, the handler behaves exactly as before.
 
 func TestHandler_Login_NilLimiter_PassesThrough(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		t.Skip("PostgreSQL unavailable")
@@ -468,6 +496,8 @@ func TestHandler_Login_NilLimiter_PassesThrough(t *testing.T) {
 // handler called service.Login on a nil pointer it would panic.
 
 func TestHandler_Login_IPLimitCheckedBeforeArgon2id(t *testing.T) {
+	t.Parallel()
+
 	stub := &stubLimiter{responses: []stubResult{denyResult(5 * time.Second)}}
 	// nil service would panic if service.Login were called.
 	h := auth.NewHandler(nil, nil, false,
@@ -484,6 +514,8 @@ func TestHandler_Login_IPLimitCheckedBeforeArgon2id(t *testing.T) {
 // --- Check 3: No trusted proxy → RemoteAddr used (spoofed header ignored) --
 
 func TestHandler_UntrustedXForwardedFor_Ignored(t *testing.T) {
+	t.Parallel()
+
 	// extractor with no trusted proxies
 	extractor, _ := auth.NewIPExtractor(nil)
 
@@ -534,6 +566,8 @@ func (c *captureLimiter) Allow(ctx context.Context, key string, policy ratelimit
 // --- Check: Policy values match ADR-020 table ------------------------------
 
 func TestPolicies_MatchADR020(t *testing.T) {
+	t.Parallel()
+
 	policies := []struct {
 		name     string
 		policy   ratelimit.Policy

@@ -3,17 +3,13 @@ package event_test
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/event"
 	"github.com/Punith1117/ticket-forge/internal/idempotency"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -24,35 +20,8 @@ func setupIntegrationDB(t *testing.T) (
 ) {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	seedPath := filepath.Join("..", "..", "db", "seeds", "001_venues.sql")
-	seedSQL, err := os.ReadFile(seedPath)
-	if err != nil {
-		t.Fatalf("failed to read venue seeds: %v", err)
-	}
-
-	if _, err := pool.Exec(ctx, string(seedSQL)); err != nil {
-		t.Fatalf("failed to apply venue seeds: %v", err)
-	}
+	pool := testdb.New(t)
+	testfixtures.SeedVenues(t, context.Background(), pool)
 
 	service, err := event.NewService(pool)
 	if err != nil {
@@ -69,27 +38,11 @@ func createTestUserAndOrganizer(
 ) (userID string, organizerID string) {
 	t.Helper()
 
-	email := fmt.Sprintf("event_%s@example.com", uuid.NewString())
+	org := testfixtures.NewOrganizer(pool).
+		WithDisplayName("Test Organizer").
+		Create(t, ctx)
 
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Event Test User')
-		RETURNING id::text
-	`, email).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-
-	err = pool.QueryRow(ctx, `
-		INSERT INTO organizer_profiles (user_id, display_name)
-		VALUES ($1, 'Test Organizer')
-		RETURNING id::text
-	`, userID).Scan(&organizerID)
-	if err != nil {
-		t.Fatalf("failed to create organizer profile: %v", err)
-	}
-
-	return userID, organizerID
+	return org.UserID, org.ID
 }
 
 func createTestEvent(
@@ -132,18 +85,8 @@ func getActiveVenue(
 ) (venueID string, capacity int32) {
 	t.Helper()
 
-	err := pool.QueryRow(ctx, `
-		SELECT id::text, capacity
-		FROM venues
-		WHERE is_active = true
-		ORDER BY id
-		LIMIT 1
-	`).Scan(&venueID, &capacity)
-	if err != nil {
-		t.Fatalf("failed to retrieve active test venue: %v", err)
-	}
-
-	return venueID, capacity
+	v := testfixtures.GetActiveVenue(t, ctx, pool)
+	return v.ID, v.Capacity
 }
 
 func createTestVenueBooking(
@@ -155,44 +98,10 @@ func createTestVenueBooking(
 ) string {
 	t.Helper()
 
-	var startsAt time.Time
-
-	err := pool.QueryRow(ctx, `
-		SELECT
-			GREATEST(
-				COALESCE(MAX(ends_at), now()),
-				now() + interval '30 days'
-			) + interval '1 hour'
-		FROM venue_bookings
-		WHERE venue_id = $1
-		  AND status = 'active'
-	`, venueID).Scan(&startsAt)
-	if err != nil {
-		t.Fatalf("failed to calculate test booking schedule: %v", err)
-	}
-
-	var bookingID string
-
-	err = pool.QueryRow(ctx, `
-		INSERT INTO venue_bookings (
-			organizer_profile_id,
-			venue_id,
-			starts_at,
-			ends_at
-		)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id::text
-	`,
-		organizerID,
-		venueID,
-		startsAt,
-		startsAt.Add(time.Hour),
-	).Scan(&bookingID)
-	if err != nil {
-		t.Fatalf("failed to create test venue booking: %v", err)
-	}
-
-	return bookingID
+	return testfixtures.NewVenueBooking(pool).
+		WithOrganizerID(organizerID).
+		WithVenueID(venueID).
+		Create(t, ctx).ID
 }
 
 func newCreateEventRequest(bookingID string) event.CreateEventRequest {
@@ -216,6 +125,8 @@ func newCreateEventRequest(bookingID string) event.CreateEventRequest {
 }
 
 func TestCreate_Success(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -331,6 +242,8 @@ func TestCreate_Success(t *testing.T) {
 }
 
 func TestCreate_IdempotencyReplay(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -398,6 +311,8 @@ func TestCreate_IdempotencyReplay(t *testing.T) {
 }
 
 func TestCreate_IdempotencyKeyReuse(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -423,6 +338,8 @@ func TestCreate_IdempotencyKeyReuse(t *testing.T) {
 }
 
 func TestCreate_RejectsTicketCapacityExceedingVenueCapacity(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -468,6 +385,8 @@ func TestCreate_RejectsTicketCapacityExceedingVenueCapacity(t *testing.T) {
 }
 
 func TestCreate_RejectsCancelledVenueBooking(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -498,6 +417,8 @@ func TestCreate_RejectsCancelledVenueBooking(t *testing.T) {
 }
 
 func TestCreate_RejectsBookingOwnedByAnotherOrganizer(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -521,6 +442,8 @@ func TestCreate_RejectsBookingOwnedByAnotherOrganizer(t *testing.T) {
 }
 
 func TestCreate_AllowsBookingWhenVenueIsDeactivated(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -559,6 +482,8 @@ func TestCreate_AllowsBookingWhenVenueIsDeactivated(t *testing.T) {
 }
 
 func TestCreate_RejectsSecondActiveEventForBooking(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -609,6 +534,8 @@ func TestCreate_RejectsSecondActiveEventForBooking(t *testing.T) {
 }
 
 func TestCreate_ConcurrentCreationForSameBooking(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -689,6 +616,8 @@ func TestCreate_ConcurrentCreationForSameBooking(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_PauseEvent(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -745,6 +674,8 @@ func TestUpdateBookingStatus_PauseEvent(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_ReopenEvent(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -792,6 +723,8 @@ func TestUpdateBookingStatus_ReopenEvent(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_RejectsAnotherOrganizer(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -839,6 +772,8 @@ func TestUpdateBookingStatus_RejectsAnotherOrganizer(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_RejectsCancelledEvent(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -877,6 +812,8 @@ func TestUpdateBookingStatus_RejectsCancelledEvent(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_RejectsInvalidStatus(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -897,6 +834,8 @@ func TestUpdateBookingStatus_RejectsInvalidStatus(t *testing.T) {
 }
 
 func TestUpdateBookingStatus_SameStatusSucceeds(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 

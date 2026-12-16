@@ -4,15 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"reflect"
 	"testing"
 	"time"
 
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/idempotency"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,44 +19,15 @@ import (
 func setupIntegrationDB(t *testing.T) (*pgxpool.Pool, *idempotency.Service) {
 	t.Helper()
 
-	config.Load("../../.env")
-
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-
-	t.Cleanup(pool.Close)
-
-	return pool, idempotency.NewService()
+	return testdb.New(t), idempotency.NewService()
 }
 
 func createTestUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 	t.Helper()
 
-	email := fmt.Sprintf("idempotency_%s@example.com", uuid.NewString())
-
-	var userID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Idempotency Test User')
-		RETURNING id::text
-	`, email).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-
-	return userID
+	return testfixtures.NewUser(pool).
+		WithDisplayName("Idempotency Test User").
+		Create(t, ctx).ID
 }
 
 func newRequest(userID, operation string) idempotency.Request {
@@ -82,6 +51,8 @@ func beginTx(t *testing.T, ctx context.Context, pool *pgxpool.Pool) pgx.Tx {
 }
 
 func TestBegin_ClaimsNewKey(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -106,6 +77,8 @@ func TestBegin_ClaimsNewKey(t *testing.T) {
 }
 
 func TestBegin_ReplaysSuccessfulRequest(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -170,6 +143,8 @@ func assertJSONEqual(t *testing.T, expected, actual []byte) {
 }
 
 func TestBegin_RejectsDifferentPayload(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -207,6 +182,8 @@ func TestBegin_RejectsDifferentPayload(t *testing.T) {
 }
 
 func TestBegin_ScopesKeysByUserAndOperation(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -284,6 +261,8 @@ func TestBegin_ScopesKeysByUserAndOperation(t *testing.T) {
 }
 
 func TestBegin_RollbackReleasesKey(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 
@@ -321,6 +300,8 @@ func TestBegin_RollbackReleasesKey(t *testing.T) {
 }
 
 func TestBegin_ConcurrentRequests(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -391,6 +372,8 @@ func TestBegin_ConcurrentRequests(t *testing.T) {
 }
 
 func TestComplete_RejectsSecondCompletion(t *testing.T) {
+	t.Parallel()
+
 	pool, service := setupIntegrationDB(t)
 	ctx := context.Background()
 

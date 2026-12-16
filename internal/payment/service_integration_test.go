@@ -8,8 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,11 +15,11 @@ import (
 	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/booking"
-	"github.com/Punith1117/ticket-forge/internal/config"
-	"github.com/Punith1117/ticket-forge/internal/database"
 	"github.com/Punith1117/ticket-forge/internal/event"
 	"github.com/Punith1117/ticket-forge/internal/payment"
 	"github.com/Punith1117/ticket-forge/internal/payment/simulator"
+	"github.com/Punith1117/ticket-forge/internal/testdb"
+	"github.com/Punith1117/ticket-forge/internal/testfixtures"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,52 +42,23 @@ type paymentTestFixture struct {
 func setupPaymentIntegrationDB(t *testing.T) *paymentTestFixture {
 	t.Helper()
 
-	config.Load("../../.env")
+	ctx := context.Background()
+	pool := testdb.New(t)
+	testfixtures.SeedVenues(t, ctx, pool)
 
-	cfg := database.ConfigFromEnv()
-	testDB := os.Getenv("TEST_POSTGRES_DB")
-	if testDB == "" {
-		t.Fatal("TEST_POSTGRES_DB must be set")
-	}
-	cfg.Database = testDB
+	customerID := testfixtures.NewUser(pool).WithDisplayName("Payment Test User").Create(t, ctx).ID
+	otherUserID := testfixtures.NewUser(pool).WithDisplayName("Payment Test User").Create(t, ctx).ID
+	organizerID := testfixtures.NewOrganizer(pool).
+		WithUserID(customerID).
+		WithDisplayName("Payment Test Organizer").
+		Create(t, ctx).ID
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	pool, err := database.NewPool(ctx, cfg)
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	seedPath := filepath.Join("..", "..", "db", "seeds", "001_venues.sql")
-	seedSQL, err := os.ReadFile(seedPath)
-	if err != nil {
-		t.Fatalf("failed to read venue seeds: %v", err)
-	}
-
-	if _, err := pool.Exec(ctx, string(seedSQL)); err != nil {
-		t.Fatalf("failed to apply venue seeds: %v", err)
-	}
-
-	// Clean transient test data
-	_, err = pool.Exec(ctx, `
-		DELETE FROM payment_webhook_events;
-		DELETE FROM refunds;
-		DELETE FROM bookings;
-		DELETE FROM payment_attempts;
-		DELETE FROM reservations;
-	`)
-	if err != nil {
-		t.Fatalf("failed to clean test tables: %v", err)
-	}
-
-	customerID := createPaymentTestUser(t, ctx, pool)
-	otherUserID := createPaymentTestUser(t, ctx, pool)
-	organizerID := createPaymentTestOrganizer(t, ctx, pool, customerID)
-
-	venueID, venueCapacity := getPaymentTestVenue(t, ctx, pool)
-	venueBookingID := createPaymentTestVenueBooking(t, ctx, pool, organizerID, venueID)
+	venue := testfixtures.GetActiveVenue(t, ctx, pool)
+	venueBookingID := testfixtures.NewVenueBooking(pool).
+		WithOrganizerID(organizerID).
+		WithVenueID(venue.ID).
+		WithDuration(4 * time.Hour).
+		Create(t, ctx).ID
 
 	eventService, err := event.NewService(pool)
 	if err != nil {
@@ -109,12 +78,12 @@ func setupPaymentIntegrationDB(t *testing.T) *paymentTestFixture {
 				{
 					Name:       "VIP",
 					PriceMinor: 25000,
-					Capacity:   min(20, venueCapacity),
+					Capacity:   min(20, venue.Capacity),
 				},
 				{
 					Name:       "Free Tier",
 					PriceMinor: 0,
-					Capacity:   min(10, venueCapacity),
+					Capacity:   min(10, venue.Capacity),
 				},
 			},
 		},
@@ -158,92 +127,6 @@ func setupPaymentIntegrationDB(t *testing.T) *paymentTestFixture {
 	}
 }
 
-func createPaymentTestUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
-	t.Helper()
-	email := fmt.Sprintf("pay_%s@example.com", uuid.NewString())
-	var userID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO users (email, password_hash, display_name)
-		VALUES ($1, 'hash_placeholder', 'Payment Test User')
-		RETURNING id::text
-	`, email).Scan(&userID)
-	if err != nil {
-		t.Fatalf("failed to create test user: %v", err)
-	}
-	return userID
-}
-
-func createPaymentTestOrganizer(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID string) string {
-	t.Helper()
-	var organizerID string
-	err := pool.QueryRow(ctx, `
-		INSERT INTO organizer_profiles (user_id, display_name)
-		VALUES ($1, 'Payment Test Organizer')
-		RETURNING id::text
-	`, userID).Scan(&organizerID)
-	if err != nil {
-		t.Fatalf("failed to create test organizer: %v", err)
-	}
-	return organizerID
-}
-
-func getPaymentTestVenue(t *testing.T, ctx context.Context, pool *pgxpool.Pool) (string, int32) {
-	t.Helper()
-	var venueID string
-	var capacity int32
-	err := pool.QueryRow(ctx, `
-		SELECT id::text, capacity
-		FROM venues
-		ORDER BY created_at ASC
-		LIMIT 1
-	`).Scan(&venueID, &capacity)
-	if err != nil {
-		t.Fatalf("failed to get test venue: %v", err)
-	}
-	return venueID, capacity
-}
-
-func createPaymentTestVenueBooking(
-	t *testing.T,
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	organizerID string,
-	venueID string,
-) string {
-	t.Helper()
-	var startsAt time.Time
-	err := pool.QueryRow(ctx, `
-		SELECT
-			GREATEST(
-				COALESCE(MAX(ends_at), now()),
-				now() + interval '30 days'
-			) + interval '1 hour'
-		FROM venue_bookings
-		WHERE venue_id = $1
-		  AND status = 'active'
-	`, venueID).Scan(&startsAt)
-	if err != nil {
-		t.Fatalf("failed to calculate booking schedule: %v", err)
-	}
-
-	endsAt := startsAt.Add(4 * time.Hour)
-	var venueBookingID string
-	err = pool.QueryRow(ctx, `
-		INSERT INTO venue_bookings (
-			organizer_profile_id,
-			venue_id,
-			starts_at,
-			ends_at
-		)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id::text
-	`, organizerID, venueID, startsAt, endsAt).Scan(&venueBookingID)
-	if err != nil {
-		t.Fatalf("failed to create test venue booking: %v", err)
-	}
-	return venueBookingID
-}
-
 func createTestHeldReservation(
 	t *testing.T,
 	ctx context.Context,
@@ -269,6 +152,8 @@ func createTestHeldReservation(
 }
 
 func TestCheckoutSession_ValidHeldReservation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -315,6 +200,8 @@ func TestCheckoutSession_ValidHeldReservation(t *testing.T) {
 }
 
 func TestCheckoutSession_MultipleSessionsForSameReservation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -372,6 +259,8 @@ func TestCheckoutSession_MultipleSessionsForSameReservation(t *testing.T) {
 }
 
 func TestCheckoutSession_EligibilityConstraints(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -437,6 +326,8 @@ func TestCheckoutSession_EligibilityConstraints(t *testing.T) {
 }
 
 func TestPaymentWebhook_FullSimulatedHTTPFlow(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -534,6 +425,8 @@ func TestPaymentWebhook_FullSimulatedHTTPFlow(t *testing.T) {
 }
 
 func TestPaymentWebhook_FailureAndStateHandling(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -747,6 +640,8 @@ func TestPaymentWebhook_FailureAndStateHandling(t *testing.T) {
 }
 
 func TestHostedCheckout_FullHTTPFlow(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -898,6 +793,8 @@ func TestHostedCheckout_FullHTTPFlow(t *testing.T) {
 }
 
 func TestHostedCheckout_FailedOutcomeHTTPFlow(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -951,6 +848,8 @@ func TestHostedCheckout_FailedOutcomeHTTPFlow(t *testing.T) {
 }
 
 func TestHostedCheckout_ExpiredReservationRejected(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1017,6 +916,8 @@ func TestHostedCheckout_ExpiredReservationRejected(t *testing.T) {
 }
 
 func TestHostedCheckout_FormEncodedSubmission(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1107,6 +1008,8 @@ func (c *testReservationChecker) GetReservationStatus(ctx context.Context, reser
 }
 
 func TestWebhookHandler_AuthenticationAndValidation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 
 	paymentHandler := payment.NewHandler(f.paymentService, nil)
@@ -1177,6 +1080,8 @@ func TestWebhookHandler_AuthenticationAndValidation(t *testing.T) {
 }
 
 func TestPaymentConfirmation_LatePaymentEnqueuesRefund(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1294,6 +1199,8 @@ func TestPaymentConfirmation_LatePaymentEnqueuesRefund(t *testing.T) {
 }
 
 func TestPaymentConfirmation_CancelledEventEnqueuesRefund(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1361,6 +1268,8 @@ func TestPaymentConfirmation_CancelledEventEnqueuesRefund(t *testing.T) {
 }
 
 func TestPaymentConfirmation_PausedEventAllowsConfirmation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1418,6 +1327,8 @@ func TestPaymentConfirmation_PausedEventAllowsConfirmation(t *testing.T) {
 }
 
 func TestPaymentConfirmation_MultipleAttemptsSameReservation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1513,6 +1424,8 @@ func TestPaymentConfirmation_MultipleAttemptsSameReservation(t *testing.T) {
 }
 
 func TestPaymentConfirmation_ConcurrentWebhooks(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1573,6 +1486,8 @@ func TestPaymentConfirmation_ConcurrentWebhooks(t *testing.T) {
 }
 
 func TestCheckoutSession_ConcurrentInitiation(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1614,23 +1529,23 @@ func TestCheckoutSession_ConcurrentInitiation(t *testing.T) {
 }
 
 func TestCheckoutSession_InitializingLeaseLifecycle(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
 	res := createTestHeldReservation(t, ctx, f, f.categoryID, 1)
 
 	// 1. Insert an active initializing attempt -> CreateCheckoutSession must return ErrCheckoutInProgress
-	attemptID := uuid.New()
-	claimToken := uuid.New()
-	_, err := f.pool.Exec(ctx, `
-		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider, init_claim_token, init_lease_expires_at)
-		VALUES ($1, $2, $3, $4, 'initializing', $5, $6, now() + interval '30 seconds')
-	`, attemptID, res.ID, res.TotalPriceMinor, res.Currency, simulator.ProviderName, claimToken)
-	if err != nil {
-		t.Fatalf("failed to insert active initializing attempt: %v", err)
-	}
+	attemptID := testfixtures.NewPaymentAttempt(f.pool).
+		WithReservationID(res.ID).
+		WithAmountMinor(res.TotalPriceMinor).
+		WithCurrency(res.Currency).
+		WithStatus("initializing").
+		WithProvider(simulator.ProviderName).
+		Create(t, ctx).ID
 
-	_, err = f.paymentService.CreateCheckoutSession(ctx, f.customerID, res.ID)
+	_, err := f.paymentService.CreateCheckoutSession(ctx, f.customerID, res.ID)
 	if !errors.Is(err, payment.ErrCheckoutInProgress) {
 		t.Fatalf("expected ErrCheckoutInProgress for active lease, got %v", err)
 	}
@@ -1647,8 +1562,8 @@ func TestCheckoutSession_InitializingLeaseLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected lease recovery to succeed, got %v", err)
 	}
-	if resp.PaymentAttemptID != attemptID.String() {
-		t.Errorf("expected reconciled attemptID %s, got %s", attemptID.String(), resp.PaymentAttemptID)
+	if resp.PaymentAttemptID != attemptID {
+		t.Errorf("expected reconciled attemptID %s, got %s", attemptID, resp.PaymentAttemptID)
 	}
 	if resp.Status != "pending" {
 		t.Errorf("expected pending status after reconciliation, got %s", resp.Status)
@@ -1659,6 +1574,8 @@ func TestCheckoutSession_InitializingLeaseLifecycle(t *testing.T) {
 }
 
 func TestRefundWorker_ProcessesAndRetries(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 
@@ -1744,6 +1661,8 @@ func TestRefundWorker_ProcessesAndRetries(t *testing.T) {
 }
 
 func TestRefund_OverRefundPreventedConcurrently(t *testing.T) {
+	t.Parallel()
+
 	f := setupPaymentIntegrationDB(t)
 	ctx := context.Background()
 

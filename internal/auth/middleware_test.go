@@ -14,6 +14,8 @@ import (
 // --- Unit tests (no database required) ---
 
 func TestMiddleware_NoCookie_Returns401(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +33,8 @@ func TestMiddleware_NoCookie_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_EmptyCookieValue_Returns401(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +53,8 @@ func TestMiddleware_EmptyCookieValue_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_NextNotCalledOnFailure(t *testing.T) {
+	t.Parallel()
+
 	handler := auth.NewHandler(nil, nil, false)
 
 	nextCalled := false
@@ -71,6 +77,8 @@ func TestMiddleware_NextNotCalledOnFailure(t *testing.T) {
 }
 
 func TestUserFromContext_MissingReturnsNotOk(t *testing.T) {
+	t.Parallel()
+
 	_, ok := auth.UserFromContext(context.Background())
 	if ok {
 		t.Error("UserFromContext must return ok=false for a plain background context")
@@ -80,6 +88,8 @@ func TestUserFromContext_MissingReturnsNotOk(t *testing.T) {
 // --- Integration tests (require PostgreSQL) ---
 
 func TestMiddleware_UnknownToken_Returns401(t *testing.T) {
+	t.Parallel()
+
 	pool, service, _ := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -110,6 +120,8 @@ func TestMiddleware_UnknownToken_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_ValidSession_AuthenticatesAndPassesThrough(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -154,6 +166,8 @@ func TestMiddleware_ValidSession_AuthenticatesAndPassesThrough(t *testing.T) {
 }
 
 func TestMiddleware_RawTokenNotInContext(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -186,6 +200,8 @@ func TestMiddleware_RawTokenNotInContext(t *testing.T) {
 }
 
 func TestMiddleware_RevokedSession_Returns401(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -230,6 +246,8 @@ func TestMiddleware_RevokedSession_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_IdleExpiredSession_Returns401(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -272,6 +290,8 @@ func TestMiddleware_IdleExpiredSession_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_AbsoluteExpiredSession_Returns401(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -317,6 +337,8 @@ func TestMiddleware_AbsoluteExpiredSession_Returns401(t *testing.T) {
 }
 
 func TestMiddleware_IdleRefresh_UpdatesIdleExpiry(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
@@ -383,6 +405,8 @@ func TestMiddleware_IdleRefresh_UpdatesIdleExpiry(t *testing.T) {
 }
 
 func TestMiddleware_IdleRefresh_NeverExceedsAbsoluteExpiry(t *testing.T) {
+	t.Parallel()
+
 	pool, service, encrypter := setupIntegrationDB(t)
 	if pool == nil {
 		return
