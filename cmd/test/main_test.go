@@ -70,7 +70,7 @@ func TestBuildTestEnvOverrides(t *testing.T) {
 	base := []string{
 		"PATH=/usr/bin",
 		"POSTGRES_PORT=5433",
-		"TEST_POSTGRES_DB=old_db",
+		"TEST_POSTGRES_TEMPLATE_DB=old_template",
 	}
 	cfg := database.Config{
 		Host:     "127.0.0.1",

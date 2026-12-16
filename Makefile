@@ -1,22 +1,24 @@
-.PHONY: build test test-race test-short test-verbose lint vet openapi test-db-create seed
+.PHONY: build test test-race test-short test-verbose lint vet openapi seed
 
 # Build all binaries.
 build:
 	go build ./...
 
-# Run all tests with the race detector.
-# -p 1 serialises package execution to prevent integration tests from
-# polluting each other's shared PostgreSQL test database.
+# Run all unit and integration tests.
 test:
-	go test -race -p 1 ./...
+	go run ./cmd/test ./...
+
+# Run all unit and integration tests with the race detector.
+test-race:
+	go run ./cmd/test -race ./...
 
 # Same as test but skip integration tests (no database required).
 test-short:
 	go test -race -short ./...
 
-# Run the race detector with verbose output.
+# Run all unit and integration tests with verbose output.
 test-verbose:
-	go test -race -p 1 -v ./...
+	go run ./cmd/test -v ./...
 
 # Run go vet.
 vet:
@@ -32,15 +34,6 @@ openapi:
 		--v3.1 \
 		--parseInternal
 
-# Create the test database if it doesn't exist.
-test-db-create:
-	@podman exec ticketforge-postgres sh -c '\
-		if ! psql -U "$$POSTGRES_USER" -d postgres -tAc \
-			"SELECT 1 FROM pg_database WHERE datname = '\''ticketforge_test'\''" | grep -q 1; then \
-			createdb -U "$$POSTGRES_USER" ticketforge_test; \
-		fi'
-
-# Seed both development and test databases.
+# Seed the development database.
 seed:
 	psql "$$DB_URL" -f db/seeds/001_venues.sql
-	psql "$$TEST_DB_URL" -f db/seeds/001_venues.sql

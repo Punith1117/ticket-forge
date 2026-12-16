@@ -195,7 +195,6 @@ func buildTestEnv(baseEnv []string, cfg database.Config, templateDB string) []st
 		"POSTGRES_DB":               cfg.Database,
 		"POSTGRES_SSLMODE":          cfg.SSLMode,
 		"TEST_POSTGRES_TEMPLATE_DB": templateDB,
-		"TEST_POSTGRES_DB":          templateDB,
 	}
 
 	env := make([]string, 0, len(baseEnv)+len(overrides))
