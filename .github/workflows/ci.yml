@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Go CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      TEST_POSTGRES_STORAGE: tmpfs
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Check formatting
+        run: |
+          mapfile -d '' go_files < <(git ls-files -z -- '*.go')
+          unformatted=$(gofmt -l "${go_files[@]}")
+
+          if [ -n "$unformatted" ]; then
+            echo "::error::The following Go files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: make vet
+
+      - name: Build
+        run: make build
+
+      - name: Verify generated OpenAPI documentation
+        run: |
+          make openapi
+
+          changes=$(git status --porcelain --untracked-files=all -- docs/openapi)
+
+          if [ -n "$changes" ]; then
+            echo "::error::Generated OpenAPI documentation is out of date."
+            echo "Run 'make openapi' locally and commit the generated changes."
+            git status --short --untracked-files=all -- docs/openapi
+            git diff -- docs/openapi
+            exit 1
+          fi
+
+      - name: Run tests
+        run: make test
+
+      - name: Run tests with race detector
+        run: make test-race
