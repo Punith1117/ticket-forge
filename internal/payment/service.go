@@ -136,11 +136,11 @@ func (s *Service) CreateCheckoutSession(
 
 	// 2. Check for an existing initializing or pending attempt
 	var (
-		attempt        sqlc.PaymentAttempt
-		claimToken     pgtype.UUID
-		isReconciled   bool
-		needProvider   bool
-		leaseInterval  = pgtype.Interval{Microseconds: int64(defaultInitLeaseDuration / time.Microsecond), Valid: true}
+		attempt       sqlc.PaymentAttempt
+		claimToken    pgtype.UUID
+		isReconciled  bool
+		needProvider  bool
+		leaseInterval = pgtype.Interval{Microseconds: int64(defaultInitLeaseDuration / time.Microsecond), Valid: true}
 	)
 
 	existing, err := s.repository.GetActivePaymentAttemptForReservationTx(ctx, tx, reservation.ID)

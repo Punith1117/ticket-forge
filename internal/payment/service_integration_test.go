@@ -57,7 +57,7 @@ func setupPaymentIntegrationDB(t *testing.T) *paymentTestFixture {
 	venueBookingID := testfixtures.NewVenueBooking(pool).
 		WithOrganizerID(organizerID).
 		WithVenueID(venue.ID).
-		WithDuration(4 * time.Hour).
+		WithDuration(4*time.Hour).
 		Create(t, ctx).ID
 
 	eventService, err := event.NewService(pool)

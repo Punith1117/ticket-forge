@@ -83,7 +83,7 @@ func TestBuilders_CustomizationsAndTx(t *testing.T) {
 	vb := testfixtures.NewVenueBooking(tx).
 		WithOrganizerID(org.ID).
 		WithVenueID(venue.ID).
-		WithDuration(2 * time.Hour).
+		WithDuration(2*time.Hour).
 		Create(t, ctx)
 	if vb.EndsAt.Sub(vb.StartsAt) != 2*time.Hour {
 		t.Fatalf("expected 2h venue booking, got %s", vb.EndsAt.Sub(vb.StartsAt))

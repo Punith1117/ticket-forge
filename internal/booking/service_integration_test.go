@@ -311,7 +311,7 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 		WithReservationID(res.ID).
 		WithAmountMinor(50000).
 		WithStatus("pending").
-		WithProviderOrderReference("ord_" + uuid.NewString()).
+		WithProviderOrderReference("ord_"+uuid.NewString()).
 		Create(t, ctx).ID
 
 	status, err = f.service.GetReservationStatus(ctx, f.customerID, res.ID)
@@ -360,7 +360,7 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 		WithReservationID(res.ID).
 		WithAmountMinor(50000).
 		WithStatus("succeeded").
-		WithProviderOrderReference("ord_" + uuid.NewString()).
+		WithProviderOrderReference("ord_"+uuid.NewString()).
 		WithCompletedNow().
 		Create(t, ctx).ID
 	refundID := testfixtures.NewRefund(f.pool).
@@ -398,7 +398,7 @@ func TestGetReservationStatus_LifecycleStates(t *testing.T) {
 		WithReservationID(res2.ID).
 		WithAmountMinor(50000).
 		WithStatus("succeeded").
-		WithProviderOrderReference("ord_" + uuid.NewString()).
+		WithProviderOrderReference("ord_"+uuid.NewString()).
 		WithCompletedNow().
 		Create(t, ctx).ID
 

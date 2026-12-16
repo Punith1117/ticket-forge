@@ -66,7 +66,7 @@ func TestCancelEvent_Integration(t *testing.T) {
 
 	// 2. Verify outbox event was created
 	var (
-		outboxCount int
+		outboxCount   int
 		outboxPayload []byte
 	)
 	eventUUID, _ := uuid.Parse(eventID)
