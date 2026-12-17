@@ -97,3 +97,27 @@ func TestBuildTestEnvOverrides(t *testing.T) {
 		t.Fatal("expected unrelated env vars to be preserved")
 	}
 }
+
+func TestHasShortFlag(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{args: nil, want: false},
+		{args: []string{"-race", "./..."}, want: false},
+		{args: []string{"-short", "./..."}, want: true},
+		{args: []string{"--short", "./..."}, want: true},
+		{args: []string{"-race", "-short=true", "./..."}, want: true},
+		{args: []string{"--short=true"}, want: true},
+		{args: []string{"-short=false", "./..."}, want: false},
+		{args: []string{"./...", "--", "-short"}, want: false},
+	}
+
+	for _, tc := range cases {
+		if got := hasShortFlag(tc.args); got != tc.want {
+			t.Fatalf("hasShortFlag(%v) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}

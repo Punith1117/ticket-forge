@@ -53,3 +53,20 @@ func TestIsObjectInUseError(t *testing.T) {
 		t.Fatal("did not expect plain error to be treated as 55006")
 	}
 }
+
+func TestShortModeSkips(t *testing.T) {
+	if !testing.Short() {
+		t.Skip("only runs in -short mode")
+	}
+
+	t.Run("New", func(t *testing.T) {
+		t.Setenv("TEST_POSTGRES_TEMPLATE_DB", "")
+		New(t)
+		t.Fatal("expected New to skip in short mode")
+	})
+
+	t.Run("NewWithTemplate", func(t *testing.T) {
+		NewWithTemplate(t, "")
+		t.Fatal("expected NewWithTemplate to skip in short mode")
+	})
+}

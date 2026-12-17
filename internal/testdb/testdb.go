@@ -39,6 +39,10 @@ var dbCounter atomic.Uint64
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
 	templateDB := os.Getenv("TEST_POSTGRES_TEMPLATE_DB")
 	if templateDB == "" {
 		t.Fatal("TEST_POSTGRES_TEMPLATE_DB must be set")
@@ -52,6 +56,10 @@ func New(t *testing.T) *pgxpool.Pool {
 // the pool and drop the ephemeral database.
 func NewWithTemplate(t *testing.T, templateDB string) *pgxpool.Pool {
 	t.Helper()
+
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
 
 	if templateDB == "" {
 		t.Fatal("templateDB must not be empty")

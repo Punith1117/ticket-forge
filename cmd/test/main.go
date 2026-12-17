@@ -43,6 +43,10 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if hasShortFlag(args) {
+		return runGoTest(ctx, os.Environ(), args)
+	}
+
 	storageMode := os.Getenv("TEST_POSTGRES_STORAGE")
 	if err := validateStorageMode(storageMode); err != nil {
 		fmt.Fprintf(os.Stderr, "test runner: %v\n", err)
@@ -87,7 +91,7 @@ func run(args []string) int {
 		return 1
 	}
 
-	return runGoTest(ctx, cfg, templateDB, args)
+	return runGoTest(ctx, buildTestEnv(os.Environ(), cfg, templateDB), args)
 }
 
 func validateStorageMode(mode string) error {
@@ -179,6 +183,18 @@ func prepareTemplateDB(ctx context.Context, adminCfg database.Config, templateDB
 	return nil
 }
 
+func hasShortFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "-short" || arg == "--short" || arg == "-short=true" || arg == "--short=true" {
+			return true
+		}
+	}
+	return false
+}
+
 func buildGoTestArgs(userArgs []string) []string {
 	if len(userArgs) == 0 {
 		return []string{"test", "./..."}
@@ -213,10 +229,10 @@ func buildTestEnv(baseEnv []string, cfg database.Config, templateDB string) []st
 	return env
 }
 
-func runGoTest(ctx context.Context, cfg database.Config, templateDB string, userArgs []string) int {
+func runGoTest(ctx context.Context, env []string, userArgs []string) int {
 	goArgs := buildGoTestArgs(userArgs)
 	cmd := exec.CommandContext(ctx, "go", goArgs...)
-	cmd.Env = buildTestEnv(os.Environ(), cfg, templateDB)
+	cmd.Env = env
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
