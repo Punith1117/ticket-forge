@@ -65,13 +65,29 @@ func NewWithTemplate(t *testing.T, templateDB string) *pgxpool.Pool {
 		t.Fatal("templateDB must not be empty")
 	}
 
+	totalStart := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), setupTimeout)
 	defer cancel()
+	deadline, _ := ctx.Deadline()
 
 	baseCfg := database.ConfigFromEnv()
 	dbName := uniqueDBName(t.Name())
+	var metrics provisionMetrics
 
-	if err := cloneDatabase(ctx, baseCfg, templateDB, dbName); err != nil {
+	if err := cloneDatabase(ctx, baseCfg, templateDB, dbName, &metrics); err != nil {
+		emitTelemetryEvent(provisioningEvent{
+			EventType:        "provision",
+			TestName:         t.Name(),
+			DBName:           dbName,
+			CloneConnectMS:   msPtr(metrics.cloneConnectDur),
+			CloneExecMS:      msPtr(metrics.cloneExecDur),
+			CloneAttempts:    intPtr(metrics.cloneAttempts),
+			Retries55006:     intPtr(metrics.retries55006),
+			TotalProvisionMS: msPtr(time.Since(totalStart)),
+			Success:          false,
+			ErrorCategory:    categorizeError("clone", err),
+			ErrorMessage:     err.Error(),
+		})
 		t.Fatalf("testdb: failed to clone template %q into %q: %v", templateDB, dbName, err)
 	}
 
@@ -81,33 +97,76 @@ func NewWithTemplate(t *testing.T, templateDB string) *pgxpool.Pool {
 		testCfg.MinConns = 0
 	}
 
+	metrics.remainingBeforePool = time.Until(deadline)
+	poolStart := time.Now()
 	pool, err := database.NewPool(ctx, testCfg)
+	metrics.poolDur = time.Since(poolStart)
 	if err != nil {
+		emitTelemetryEvent(provisioningEvent{
+			EventType:             "provision",
+			TestName:              t.Name(),
+			DBName:                dbName,
+			CloneConnectMS:        msPtr(metrics.cloneConnectDur),
+			CloneExecMS:           msPtr(metrics.cloneExecDur),
+			CloneAttempts:         intPtr(metrics.cloneAttempts),
+			Retries55006:          intPtr(metrics.retries55006),
+			RemainingBeforePoolMS: msPtr(metrics.remainingBeforePool),
+			PoolCreatePingMS:      msPtr(metrics.poolDur),
+			TotalProvisionMS:      msPtr(time.Since(totalStart)),
+			Success:               false,
+			ErrorCategory:         categorizeError("pool", err),
+			ErrorMessage:          err.Error(),
+		})
+
+		dropStart := time.Now()
 		dropCtx, dropCancel := context.WithTimeout(context.Background(), teardownTimeout)
-		_ = dropDatabase(dropCtx, baseCfg, dbName)
+		dropErr := dropDatabase(dropCtx, baseCfg, dbName)
 		dropCancel()
+		recordTeardownEvent(t.Name(), dbName, time.Since(dropStart), dropErr)
+
 		t.Fatalf("testdb: failed to connect to ephemeral database %q: %v", dbName, err)
 	}
 
+	emitTelemetryEvent(provisioningEvent{
+		EventType:             "provision",
+		TestName:              t.Name(),
+		DBName:                dbName,
+		CloneConnectMS:        msPtr(metrics.cloneConnectDur),
+		CloneExecMS:           msPtr(metrics.cloneExecDur),
+		CloneAttempts:         intPtr(metrics.cloneAttempts),
+		Retries55006:          intPtr(metrics.retries55006),
+		RemainingBeforePoolMS: msPtr(metrics.remainingBeforePool),
+		PoolCreatePingMS:      msPtr(metrics.poolDur),
+		TotalProvisionMS:      msPtr(time.Since(totalStart)),
+		Success:               true,
+	})
+
 	t.Cleanup(func() {
+		teardownStart := time.Now()
 		pool.Close()
 
 		dropCtx, dropCancel := context.WithTimeout(context.Background(), teardownTimeout)
 		defer dropCancel()
 
-		if err := dropDatabase(dropCtx, baseCfg, dbName); err != nil {
-			t.Logf("testdb: failed to drop ephemeral database %q: %v", dbName, err)
+		dropErr := dropDatabase(dropCtx, baseCfg, dbName)
+		if dropErr != nil {
+			t.Logf("testdb: failed to drop ephemeral database %q: %v", dbName, dropErr)
 		}
+		recordTeardownEvent(t.Name(), dbName, time.Since(teardownStart), dropErr)
 	})
 
 	return pool
 }
 
-func cloneDatabase(ctx context.Context, baseCfg database.Config, templateDB, dbName string) error {
+func cloneDatabase(ctx context.Context, baseCfg database.Config, templateDB, dbName string, metrics *provisionMetrics) error {
 	adminCfg := baseCfg
 	adminCfg.Database = maintenanceDB
 
+	connectStart := time.Now()
 	conn, err := pgx.Connect(ctx, adminCfg.ConnectionString())
+	if metrics != nil {
+		metrics.cloneConnectDur = time.Since(connectStart)
+	}
 	if err != nil {
 		return fmt.Errorf("connecting to maintenance database: %w", err)
 	}
@@ -119,16 +178,29 @@ func cloneDatabase(ctx context.Context, baseCfg database.Config, templateDB, dbN
 		pgx.Identifier{templateDB}.Sanitize(),
 	)
 
+	execStart := time.Now()
+	if metrics != nil {
+		defer func() {
+			metrics.cloneExecDur = time.Since(execStart)
+		}()
+	}
+
 	deadline := time.Now().Add(cloneMaxWait)
 	delay := cloneBaseDelay
 
 	for attempt := 0; ; attempt++ {
+		if metrics != nil {
+			metrics.cloneAttempts = attempt + 1
+		}
 		_, err = conn.Exec(ctx, query)
 		if err == nil {
 			return nil
 		}
 		if !isObjectInUseError(err) || time.Now().After(deadline) {
 			return err
+		}
+		if metrics != nil {
+			metrics.retries55006++
 		}
 
 		// Add jitter to desynchronize concurrent CREATE DATABASE ... TEMPLATE calls.

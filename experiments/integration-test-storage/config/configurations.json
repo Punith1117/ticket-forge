@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "experiments": {
+    "stage-a-storage-screening": {
+      "experiment_id": "stage-a-storage-screening",
+      "description": "Stage A screening: compare container disk storage vs tmpfs at fixed concurrency (-p 2/-parallel 4 and -p 4/-parallel 4).",
+      "schema_version": "1.0",
+      "controlled": {
+        "postgres_image": "postgres:18",
+        "max_connections": 200,
+        "pool_max_conns": 25,
+        "pool_min_conns": 0,
+        "setup_timeout_s": 15,
+        "ping_timeout_s": 5,
+        "teardown_timeout_s": 5,
+        "test_packages": ["./..."]
+      },
+      "matrix": {
+        "storage_modes": ["storage", "tmpfs"],
+        "package_parallel": [2, 4],
+        "test_parallel": [4],
+        "warmup_runs": 1,
+        "repetitions": 10,
+        "order": "random",
+        "seed": 0,
+        "cooldown_seconds": 3
+      }
+    },
+    "stage-b-concurrency-scaling": {
+      "experiment_id": "stage-b-concurrency-scaling",
+      "description": "Stage B scaling: evaluate package_parallel x test_parallel across storage and tmpfs.",
+      "schema_version": "1.0",
+      "controlled": {
+        "postgres_image": "postgres:18",
+        "max_connections": 200,
+        "pool_max_conns": 25,
+        "pool_min_conns": 0,
+        "setup_timeout_s": 15,
+        "ping_timeout_s": 5,
+        "teardown_timeout_s": 5,
+        "test_packages": ["./..."]
+      },
+      "matrix": {
+        "storage_modes": ["storage", "tmpfs"],
+        "package_parallel": [1, 2, 4, 8],
+        "test_parallel": [1, 2, 4, 8],
+        "warmup_runs": 1,
+        "repetitions": 5,
+        "order": "random",
+        "seed": 0,
+        "cooldown_seconds": 5
+      }
+    }
+  }
+}
