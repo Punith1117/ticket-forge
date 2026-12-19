@@ -372,12 +372,18 @@ TicketForge maintains high test coverage with unit tests, database integration t
 # Run unit tests (no database required)
 make test-short
 
-# Run all unit and integration tests with the Go race detector
+# Run all unit and integration tests (defaults: -p 4 -parallel 4)
 make test
+
+# Override concurrency defaults
+make test P=2 PARALLEL=8
+go run ./cmd/test -p 2 -parallel 8 ./...
 
 # Run Go static analysis
 make vet
 ```
+
+> **Note:** `cmd/test` defaults to `-p 4 -parallel 4` for both storage modes. Storage-backed testing (`TEST_POSTGRES_STORAGE=storage`, the default) can be slower and less reliable at that concurrency; if you hit timeouts or contention, lower concurrency (e.g. `make test P=2 PARALLEL=4`) or use `TEST_POSTGRES_STORAGE=tmpfs`.
 
 ### 5. Launch the Services
 

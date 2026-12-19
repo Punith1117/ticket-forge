@@ -8,11 +8,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -27,12 +30,14 @@ import (
 )
 
 const (
-	defaultPostgresImage = "postgres:18"
-	defaultPostgresUser  = "ticketforge"
-	defaultPostgresPass  = "ticketforge_test_password"
-	defaultTemplateDB    = "ticketforge_test_template"
-	defaultMigrationsDir = "db/migrations"
-	cleanupTimeout       = 15 * time.Second
+	defaultPostgresImage   = "postgres:18"
+	defaultPostgresUser    = "ticketforge"
+	defaultPostgresPass    = "ticketforge_test_password"
+	defaultTemplateDB      = "ticketforge_test_template"
+	defaultMigrationsDir   = "db/migrations"
+	defaultPackageParallel = 4
+	defaultTestParallel    = 4
+	cleanupTimeout         = 15 * time.Second
 )
 
 func main() {
@@ -43,8 +48,14 @@ func run(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	goTestArgs, err := parseTestArgs(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "test runner: %v\n", err)
+		return 2
+	}
+
 	if hasShortFlag(args) {
-		return runGoTest(ctx, os.Environ(), args)
+		return runGoTest(ctx, os.Environ(), goTestArgs)
 	}
 
 	storageMode := os.Getenv("TEST_POSTGRES_STORAGE")
@@ -164,7 +175,7 @@ func run(args []string) int {
 	}
 
 	goTestStart := time.Now()
-	exitCode := runGoTest(ctx, buildTestEnv(os.Environ(), cfg, templateDB), args)
+	exitCode := runGoTest(ctx, buildTestEnv(os.Environ(), cfg, templateDB), goTestArgs)
 	phases.GoTestMS = msPtr(time.Since(goTestStart))
 	phases.ExitCode = intPtr(exitCode)
 	return exitCode
@@ -273,11 +284,74 @@ func hasShortFlag(args []string) bool {
 	return false
 }
 
-func buildGoTestArgs(userArgs []string) []string {
-	if len(userArgs) == 0 {
-		return []string{"test", "./..."}
+func parseTestArgs(args []string) ([]string, error) {
+	concurrencyArgs, remainingArgs := splitConcurrencyFlags(args)
+
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	packageParallel := fs.Int("p", defaultPackageParallel, "maximum number of packages to test concurrently")
+	testParallel := fs.Int("parallel", defaultTestParallel, "maximum number of tests to run in parallel per test binary")
+
+	if err := fs.Parse(concurrencyArgs); err != nil {
+		return nil, err
 	}
-	return append([]string{"test"}, userArgs...)
+	if *packageParallel <= 0 {
+		return nil, fmt.Errorf("-p must be greater than 0, got %d", *packageParallel)
+	}
+	if *testParallel <= 0 {
+		return nil, fmt.Errorf("-parallel must be greater than 0, got %d", *testParallel)
+	}
+
+	return buildGoTestArgs(*packageParallel, *testParallel, remainingArgs), nil
+}
+
+func splitConcurrencyFlags(args []string) (concurrencyArgs, remainingArgs []string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			remainingArgs = append(remainingArgs, args[i:]...)
+			break
+		}
+		if isConcurrencyFlagWithValue(arg) {
+			concurrencyArgs = append(concurrencyArgs, arg)
+			continue
+		}
+		if isConcurrencyFlagName(arg) {
+			concurrencyArgs = append(concurrencyArgs, arg)
+			if i+1 < len(args) {
+				i++
+				concurrencyArgs = append(concurrencyArgs, args[i])
+			}
+			continue
+		}
+		remainingArgs = append(remainingArgs, arg)
+	}
+	return concurrencyArgs, remainingArgs
+}
+
+func isConcurrencyFlagName(arg string) bool {
+	return arg == "-p" || arg == "--p" || arg == "-parallel" || arg == "--parallel"
+}
+
+func isConcurrencyFlagWithValue(arg string) bool {
+	for _, prefix := range []string{"-p=", "--p=", "-parallel=", "--parallel="} {
+		if strings.HasPrefix(arg, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func buildGoTestArgs(packageParallel, testParallel int, userArgs []string) []string {
+	goArgs := []string{
+		"test",
+		"-p", strconv.Itoa(packageParallel),
+		"-parallel", strconv.Itoa(testParallel),
+	}
+	if len(userArgs) == 0 {
+		return append(goArgs, "./...")
+	}
+	return append(goArgs, userArgs...)
 }
 
 func buildTestEnv(baseEnv []string, cfg database.Config, templateDB string) []string {
@@ -307,8 +381,7 @@ func buildTestEnv(baseEnv []string, cfg database.Config, templateDB string) []st
 	return env
 }
 
-func runGoTest(ctx context.Context, env []string, userArgs []string) int {
-	goArgs := buildGoTestArgs(userArgs)
+func runGoTest(ctx context.Context, env []string, goArgs []string) int {
 	cmd := exec.CommandContext(ctx, "go", goArgs...)
 	cmd.Env = env
 	cmd.Stdin = os.Stdin

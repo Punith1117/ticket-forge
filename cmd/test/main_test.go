@@ -50,17 +50,67 @@ func TestBuildPostgresOptions(t *testing.T) {
 	}
 }
 
-func TestBuildGoTestArgs(t *testing.T) {
+func TestParseTestArgs(t *testing.T) {
 	t.Parallel()
 
-	if got := buildGoTestArgs(nil); !slices.Equal(got, []string{"test", "./..."}) {
-		t.Fatalf("buildGoTestArgs(nil) = %v, want [test ./...]", got)
+	cases := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{
+			name: "defaults when no args",
+			args: nil,
+			want: []string{"test", "-p", "4", "-parallel", "4", "./..."},
+		},
+		{
+			name: "override both without package pattern",
+			args: []string{"-p", "2", "-parallel", "8"},
+			want: []string{"test", "-p", "2", "-parallel", "8", "./..."},
+		},
+		{
+			name: "override with equals syntax and forwarded flags",
+			args: []string{"-p=2", "--parallel=8", "-race", "./..."},
+			want: []string{"test", "-p", "2", "-parallel", "8", "-race", "./..."},
+		},
+		{
+			name: "forwarded flags use defaults",
+			args: []string{"-race", "-run", "TestBooking", "./internal/booking/..."},
+			want: []string{"test", "-p", "4", "-parallel", "4", "-race", "-run", "TestBooking", "./internal/booking/..."},
+		},
+		{
+			name: "preserves concurrency flags after double dash",
+			args: []string{"./...", "--", "-p", "1"},
+			want: []string{"test", "-p", "4", "-parallel", "4", "./...", "--", "-p", "1"},
+		},
 	}
 
-	forwarded := []string{"-race", "-run", "TestBooking", "./internal/booking/..."}
-	want := []string{"test", "-race", "-run", "TestBooking", "./internal/booking/..."}
-	if got := buildGoTestArgs(forwarded); !slices.Equal(got, want) {
-		t.Fatalf("buildGoTestArgs(%v) = %v, want %v", forwarded, got, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := parseTestArgs(tc.args)
+			if err != nil {
+				t.Fatalf("parseTestArgs(%v) unexpected error: %v", tc.args, err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("parseTestArgs(%v) = %v, want %v", tc.args, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseTestArgsErrors(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{
+		{"-p"},
+		{"-p", "abc"},
+		{"-p", "0"},
+		{"-parallel", "0"},
+	} {
+		if _, err := parseTestArgs(args); err == nil {
+			t.Fatalf("expected error for args %v", args)
+		}
 	}
 }
 
