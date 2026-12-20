@@ -35,6 +35,7 @@ const (
 	defaultPostgresPass    = "ticketforge_test_password"
 	defaultTemplateDB      = "ticketforge_test_template"
 	defaultMigrationsDir   = "db/migrations"
+	defaultStorageMode     = "tmpfs"
 	defaultPackageParallel = 4
 	defaultTestParallel    = 4
 	cleanupTimeout         = 15 * time.Second
@@ -71,7 +72,7 @@ func run(args []string) int {
 
 	effectiveStorage := storageMode
 	if effectiveStorage == "" {
-		effectiveStorage = "storage"
+		effectiveStorage = defaultStorageMode
 	}
 
 	phases := runnerPhases{
@@ -191,6 +192,10 @@ func validateStorageMode(mode string) error {
 }
 
 func buildPostgresOptions(storageMode string) []testcontainers.ContainerCustomizer {
+	if storageMode == "" {
+		storageMode = defaultStorageMode
+	}
+
 	opts := []testcontainers.ContainerCustomizer{
 		postgres.WithDatabase("postgres"),
 		postgres.WithUsername(defaultPostgresUser),

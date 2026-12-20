@@ -383,7 +383,7 @@ go run ./cmd/test -p 2 -parallel 8 ./...
 make vet
 ```
 
-> **Note:** `cmd/test` defaults to `-p 4 -parallel 4` for both storage modes. Storage-backed testing (`TEST_POSTGRES_STORAGE=storage`, the default) can be slower and less reliable at that concurrency; if you hit timeouts or contention, lower concurrency (e.g. `make test P=2 PARALLEL=4`) or use `TEST_POSTGRES_STORAGE=tmpfs`.
+> **Note:** `cmd/test` defaults to `TEST_POSTGRES_STORAGE=tmpfs` (RAM-backed) and `-p 4 -parallel 4` for both storage modes. If you opt into disk-backed testing (`TEST_POSTGRES_STORAGE=storage`), it can be slower and less reliable at that concurrency; lower concurrency if needed (e.g. `TEST_POSTGRES_STORAGE=storage make test P=2 PARALLEL=4`).
 
 ### 5. Launch the Services
 

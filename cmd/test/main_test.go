@@ -32,8 +32,21 @@ func TestBuildPostgresOptions(t *testing.T) {
 			t.Fatalf("default Customize failed: %v", err)
 		}
 	}
-	if len(defaultReq.Tmpfs) != 0 {
-		t.Fatalf("did not expect tmpfs mounts in default storage mode, got %v", defaultReq.Tmpfs)
+	if defaultReq.Tmpfs["/var/lib/postgresql/data"] == "" {
+		t.Fatalf("expected tmpfs mount for /var/lib/postgresql/data in default mode, got %v", defaultReq.Tmpfs)
+	}
+	if defaultReq.Env["PGDATA"] != "/var/lib/postgresql/data" {
+		t.Fatalf("expected PGDATA=/var/lib/postgresql/data in default mode, got %q", defaultReq.Env["PGDATA"])
+	}
+
+	storageReq := &testcontainers.GenericContainerRequest{}
+	for _, opt := range buildPostgresOptions("storage") {
+		if err := opt.Customize(storageReq); err != nil {
+			t.Fatalf("storage Customize failed: %v", err)
+		}
+	}
+	if len(storageReq.Tmpfs) != 0 {
+		t.Fatalf("did not expect tmpfs mounts in storage mode, got %v", storageReq.Tmpfs)
 	}
 
 	tmpfsReq := &testcontainers.GenericContainerRequest{}
