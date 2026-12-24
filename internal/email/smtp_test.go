@@ -272,7 +272,7 @@ func TestSMTPSender_Send_MockServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := sender.Send(ctx, msg); err != nil {
+	if _, err := sender.Send(ctx, msg); err != nil {
 		t.Fatalf("sender.Send failed: %v", err)
 	}
 
@@ -323,7 +323,7 @@ func TestSMTPSender_Send_ContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 
-	err = sender.Send(ctx, msg)
+	_, err = sender.Send(ctx, msg)
 	if err == nil {
 		t.Fatal("expected Send to fail due to context timeout, but succeeded")
 	}
@@ -378,7 +378,7 @@ func TestSMTPSender_Send_ServerError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	err = sender.Send(ctx, msg)
+	_, err = sender.Send(ctx, msg)
 	if err == nil {
 		t.Fatal("expected Send to fail due to 550 recipient error, but succeeded")
 	}
@@ -417,7 +417,7 @@ func TestMailpitIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := sender.Send(ctx, msg); err != nil {
+	if _, err := sender.Send(ctx, msg); err != nil {
 		t.Fatalf("failed to send message to Mailpit: %v", err)
 	}
 

@@ -21,11 +21,12 @@ var (
 
 // Message represents an email message to be dispatched.
 type Message struct {
-	From     string   // Optional; if empty, sender default From address is used.
-	To       []string // One or more recipient email addresses.
-	Subject  string   // Subject line of the email.
-	TextBody string   // Plain-text content.
-	HTMLBody string   // HTML content.
+	From           string   // Optional; if empty, sender default From address is used.
+	To             []string // One or more recipient email addresses.
+	Subject        string   // Subject line of the email.
+	TextBody       string   // Plain-text content.
+	HTMLBody       string   // HTML content.
+	IdempotencyKey string   // Optional stable key for provider-level deduplication.
 }
 
 // Validate checks whether the message contains all required fields and valid email addresses,

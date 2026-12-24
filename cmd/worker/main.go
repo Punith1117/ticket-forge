@@ -44,14 +44,13 @@ func main() {
 	defer pool.Close()
 	logger.Info("Database connection pool established")
 
-	// 2. Email Sender (SMTP)
-	smtpCfg := email.SMTPConfigFromEnv()
-	sender, err := email.NewSMTPSender(smtpCfg)
+	// 2. Email Sender (SMTP or Resend)
+	sender, emailProvider, emailFrom, err := email.NewSenderFromEnv()
 	if err != nil {
 		logger.Error("Failed to initialize email sender", "error", err)
 		os.Exit(1)
 	}
-	logger.Info("Email sender initialized", "host", smtpCfg.Host, "port", smtpCfg.Port)
+	logger.Info("Email sender initialized", "provider", emailProvider, "from", emailFrom)
 
 	// 3. Token Encrypter (KeyRing)
 	encCfg := security.EncryptionConfigFromEnv()
@@ -70,6 +69,9 @@ func main() {
 	// 4. Outbox Repository & Worker
 	repo := outbox.NewPGRepository(pool)
 	workerCfg := outbox.WorkerConfigFromEnv()
+	if emailFrom != "" {
+		workerCfg.From = emailFrom
+	}
 	if err := workerCfg.Validate(); err != nil {
 		logger.Error("Invalid worker configuration", "error", err)
 		os.Exit(1)

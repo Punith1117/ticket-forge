@@ -63,19 +63,20 @@ func (m *mockRepository) InsertEvent(ctx context.Context, aggregateType string, 
 }
 
 type mockSender struct {
-	mu       sync.Mutex
-	sendFunc func(ctx context.Context, msg email.Message) error
-	sent     []email.Message
+	mu            sync.Mutex
+	sendFunc      func(ctx context.Context, msg email.Message) (string, error)
+	providerMsgID string
+	sent          []email.Message
 }
 
-func (m *mockSender) Send(ctx context.Context, msg email.Message) error {
+func (m *mockSender) Send(ctx context.Context, msg email.Message) (string, error) {
 	m.mu.Lock()
 	m.sent = append(m.sent, msg)
 	m.mu.Unlock()
 	if m.sendFunc != nil {
 		return m.sendFunc(ctx, msg)
 	}
-	return nil
+	return m.providerMsgID, nil
 }
 
 func testSetup(t *testing.T) (*security.TokenEncrypter, outbox.WorkerConfig) {
@@ -135,12 +136,14 @@ func TestWorker_ProcessEvent_Success_RegistrationVerification(t *testing.T) {
 	}
 
 	completedCalled := false
+	var gotProviderMsgID string
 	repo := &mockRepository{
 		completeFunc: func(ctx context.Context, id pgtype.UUID, cToken pgtype.UUID, providerMsgID string) (bool, error) {
 			if id.Bytes != eventID || cToken.Bytes != claimToken {
 				t.Errorf("completeFunc called with wrong ID or claim token")
 			}
 			completedCalled = true
+			gotProviderMsgID = providerMsgID
 			return true, nil
 		},
 		failFunc: func(ctx context.Context, id pgtype.UUID, cToken pgtype.UUID, deliveryAttempted bool, lastError string) (bool, error) {
@@ -153,7 +156,7 @@ func TestWorker_ProcessEvent_Success_RegistrationVerification(t *testing.T) {
 		},
 	}
 
-	sender := &mockSender{}
+	sender := &mockSender{providerMsgID: "msg_resend_abc"}
 	worker, err := outbox.NewWorker(repo, sender, encrypter, cfg, nil)
 	if err != nil {
 		t.Fatalf("failed to create worker: %v", err)
@@ -164,11 +167,17 @@ func TestWorker_ProcessEvent_Success_RegistrationVerification(t *testing.T) {
 	if !completedCalled {
 		t.Error("expected CompleteEvent to be called")
 	}
+	if gotProviderMsgID != "msg_resend_abc" {
+		t.Errorf("expected providerMsgID msg_resend_abc, got %q", gotProviderMsgID)
+	}
 	if len(sender.sent) != 1 {
 		t.Fatalf("expected 1 sent email, got %d", len(sender.sent))
 	}
 
 	sentMsg := sender.sent[0]
+	if sentMsg.IdempotencyKey != eventID.String() {
+		t.Errorf("expected IdempotencyKey %s, got %q", eventID.String(), sentMsg.IdempotencyKey)
+	}
 	if sentMsg.To[0] != "user@example.com" {
 		t.Errorf("expected recipient user@example.com, got %s", sentMsg.To[0])
 	}
@@ -421,8 +430,8 @@ func TestWorker_ProcessEvent_TransientError_Retry(t *testing.T) {
 	}
 
 	sender := &mockSender{
-		sendFunc: func(ctx context.Context, msg email.Message) error {
-			return &net.OpError{Op: "dial", Err: errors.New("connection refused")}
+		sendFunc: func(ctx context.Context, msg email.Message) (string, error) {
+			return "", &net.OpError{Op: "dial", Err: errors.New("connection refused")}
 		},
 	}
 
@@ -431,6 +440,103 @@ func TestWorker_ProcessEvent_TransientError_Retry(t *testing.T) {
 
 	if !retryCalled {
 		t.Error("expected RetryEvent to be called for transient failure")
+	}
+}
+
+func TestWorker_ProcessEvent_RetryAfterHonored(t *testing.T) {
+	encrypter, cfg := testSetup(t)
+	encrypted, _ := encrypter.EncryptToken("valid-token", []byte(security.PurposeRegistrationVerification))
+
+	payloadJSON, _ := json.Marshal(outbox.EmailEventPayload{
+		Recipient:      "ratelimit@example.com",
+		EncryptedToken: encrypted,
+		TokenExpiresAt: time.Now().UTC().Add(1 * time.Hour),
+	})
+
+	event := sqlc.OutboxEvent{
+		ID:         pgUUID(uuid.New()),
+		ClaimToken: pgUUID(uuid.New()),
+		EventType:  outbox.EventTypeRegistrationVerification,
+		Payload:    payloadJSON,
+		Attempts:   0,
+	}
+
+	var gotNextAttempt time.Time
+	retryCalled := false
+	repo := &mockRepository{
+		retryFunc: func(ctx context.Context, id pgtype.UUID, cToken pgtype.UUID, nextAttemptAt time.Time, lastError string) (bool, error) {
+			retryCalled = true
+			gotNextAttempt = nextAttemptAt
+			return true, nil
+		},
+	}
+
+	before := time.Now().UTC()
+	sender := &mockSender{
+		sendFunc: func(ctx context.Context, msg email.Message) (string, error) {
+			return "", &email.RetryAfterError{
+				RetryAfter: 45 * time.Second,
+				Err:        errors.New("resend rate limit (rate_limit_exceeded): Too many requests"),
+			}
+		},
+	}
+
+	worker, _ := outbox.NewWorker(repo, sender, encrypter, cfg, nil)
+	worker.ProcessEvent(context.Background(), event)
+
+	if !retryCalled {
+		t.Fatal("expected RetryEvent to be called")
+	}
+	delay := gotNextAttempt.Sub(before)
+	if delay < 44*time.Second || delay > 47*time.Second {
+		t.Errorf("expected retry delay ~45s from Retry-After, got %s", delay)
+	}
+}
+
+func TestWorker_ProcessEvent_PermanentDeliveryError(t *testing.T) {
+	encrypter, cfg := testSetup(t)
+	encrypted, _ := encrypter.EncryptToken("valid-token", []byte(security.PurposeRegistrationVerification))
+
+	payloadJSON, _ := json.Marshal(outbox.EmailEventPayload{
+		Recipient:      "invalid@example.com",
+		EncryptedToken: encrypted,
+		TokenExpiresAt: time.Now().UTC().Add(1 * time.Hour),
+	})
+
+	event := sqlc.OutboxEvent{
+		ID:         pgUUID(uuid.New()),
+		ClaimToken: pgUUID(uuid.New()),
+		EventType:  outbox.EventTypeRegistrationVerification,
+		Payload:    payloadJSON,
+		Attempts:   0,
+	}
+
+	failedCalled := false
+	repo := &mockRepository{
+		failFunc: func(ctx context.Context, id pgtype.UUID, cToken pgtype.UUID, deliveryAttempted bool, lastError string) (bool, error) {
+			failedCalled = true
+			if !deliveryAttempted {
+				t.Errorf("deliveryAttempted should be true for permanent provider rejection")
+			}
+			return true, nil
+		},
+		retryFunc: func(ctx context.Context, id pgtype.UUID, cToken pgtype.UUID, nextAttemptAt time.Time, lastError string) (bool, error) {
+			t.Fatalf("retryFunc should not be called for permanent delivery error")
+			return false, nil
+		},
+	}
+
+	sender := &mockSender{
+		sendFunc: func(ctx context.Context, msg email.Message) (string, error) {
+			return "", errors.Join(email.ErrPermanentDelivery, errors.New("422 validation_error"))
+		},
+	}
+
+	worker, _ := outbox.NewWorker(repo, sender, encrypter, cfg, nil)
+	worker.ProcessEvent(context.Background(), event)
+
+	if !failedCalled {
+		t.Error("expected FailEvent to be called on permanent delivery error")
 	}
 }
 
@@ -471,8 +577,8 @@ func TestWorker_ProcessEvent_TransientError_MaxRetriesExceeded(t *testing.T) {
 	}
 
 	sender := &mockSender{
-		sendFunc: func(ctx context.Context, msg email.Message) error {
-			return &net.OpError{Op: "dial", Err: errors.New("connection refused")}
+		sendFunc: func(ctx context.Context, msg email.Message) (string, error) {
+			return "", &net.OpError{Op: "dial", Err: errors.New("connection refused")}
 		},
 	}
 
@@ -518,8 +624,8 @@ func TestWorker_ProcessEvent_PermanentError(t *testing.T) {
 	}
 
 	sender := &mockSender{
-		sendFunc: func(ctx context.Context, msg email.Message) error {
-			return &textproto.Error{Code: 550, Msg: "User unknown"}
+		sendFunc: func(ctx context.Context, msg email.Message) (string, error) {
+			return "", &textproto.Error{Code: 550, Msg: "User unknown"}
 		},
 	}
 

@@ -37,12 +37,17 @@ func SMTPConfigFromEnv() SMTPConfig {
 		}
 	}
 
+	from := os.Getenv("SMTP_FROM")
+	if from == "" {
+		from = getEnv("EMAIL_FROM", "noreply@ticketforge.local")
+	}
+
 	return SMTPConfig{
 		Host:     getEnv("SMTP_HOST", "127.0.0.1"),
 		Port:     port,
 		Username: os.Getenv("SMTP_USERNAME"),
 		Password: os.Getenv("SMTP_PASSWORD"),
-		From:     getEnv("SMTP_FROM", "noreply@ticketforge.local"),
+		From:     from,
 	}
 }
 
@@ -80,13 +85,14 @@ func NewSMTPSender(cfg SMTPConfig) (*SMTPSender, error) {
 }
 
 // Send dispatches an email message using SMTP, respecting context cancellation and deadlines.
-func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
+// SMTP does not return a provider message ID, so the returned string is always empty.
+func (s *SMTPSender) Send(ctx context.Context, msg Message) (string, error) {
 	if err := msg.Validate(); err != nil {
-		return err
+		return "", err
 	}
 
 	if err := ctx.Err(); err != nil {
-		return ctx.Err()
+		return "", ctx.Err()
 	}
 
 	effectiveFrom := strings.TrimSpace(msg.From)
@@ -96,21 +102,21 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 
 	parsedFrom, err := mail.ParseAddress(effectiveFrom)
 	if err != nil {
-		return fmt.Errorf("parsing sender address: %w", err)
+		return "", fmt.Errorf("parsing sender address: %w", err)
 	}
 
 	var recipients []string
 	for _, to := range msg.To {
 		parsedTo, err := mail.ParseAddress(strings.TrimSpace(to))
 		if err != nil {
-			return fmt.Errorf("parsing recipient address: %w", err)
+			return "", fmt.Errorf("parsing recipient address: %w", err)
 		}
 		recipients = append(recipients, parsedTo.Address)
 	}
 
 	rawMIME, err := msg.BuildMIME(s.cfg.From)
 	if err != nil {
-		return fmt.Errorf("building mime payload: %w", err)
+		return "", fmt.Errorf("building mime payload: %w", err)
 	}
 
 	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
@@ -122,9 +128,9 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("connecting to smtp server %s: %w", addr, err)
+		return "", fmt.Errorf("connecting to smtp server %s: %w", addr, err)
 	}
 
 	done := make(chan struct{})
@@ -142,9 +148,9 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 	if err != nil {
 		_ = conn.Close()
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("smtp handshake with %s: %w", addr, err)
+		return "", fmt.Errorf("smtp handshake with %s: %w", addr, err)
 	}
 	defer client.Close()
 
@@ -153,53 +159,53 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 		auth := smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.Host)
 		if err := client.Auth(auth); err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return "", ctx.Err()
 			}
-			return fmt.Errorf("smtp authentication on %s failed: %w", addr, err)
+			return "", fmt.Errorf("smtp authentication on %s failed: %w", addr, err)
 		}
 	}
 
 	if err := client.Mail(parsedFrom.Address); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("smtp MAIL FROM %s: %w", parsedFrom.Address, err)
+		return "", fmt.Errorf("smtp MAIL FROM %s: %w", parsedFrom.Address, err)
 	}
 
 	for _, rcpt := range recipients {
 		if err := client.Rcpt(rcpt); err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return "", ctx.Err()
 			}
-			return fmt.Errorf("smtp RCPT TO %s: %w", rcpt, err)
+			return "", fmt.Errorf("smtp RCPT TO %s: %w", rcpt, err)
 		}
 	}
 
 	w, err := client.Data()
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("smtp DATA command on %s: %w", addr, err)
+		return "", fmt.Errorf("smtp DATA command on %s: %w", addr, err)
 	}
 
 	if _, err := w.Write(rawMIME); err != nil {
 		_ = w.Close()
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("writing email body: %w", err)
+		return "", fmt.Errorf("writing email body: %w", err)
 	}
 
 	if err := w.Close(); err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return "", ctx.Err()
 		}
-		return fmt.Errorf("finalizing smtp data stream: %w", err)
+		return "", fmt.Errorf("finalizing smtp data stream: %w", err)
 	}
 
 	_ = client.Quit()
-	return nil
+	return "", nil
 }
 
 func getEnv(key, fallback string) string {

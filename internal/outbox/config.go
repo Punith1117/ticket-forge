@@ -60,9 +60,9 @@ func WorkerConfigFromEnv() WorkerConfig {
 		baseURL = getEnv("BASE_URL", "http://localhost:8080")
 	}
 
-	from := os.Getenv("SMTP_FROM")
+	from := os.Getenv("EMAIL_FROM")
 	if from == "" {
-		from = "noreply@ticketforge.local"
+		from = getEnv("SMTP_FROM", "noreply@ticketforge.local")
 	}
 
 	return WorkerConfig{

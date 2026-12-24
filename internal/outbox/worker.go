@@ -158,12 +158,13 @@ func (w *Worker) ProcessEvent(ctx context.Context, event sqlc.OutboxEvent) {
 		resetURL := fmt.Sprintf("%s/reset-password?token=%s", w.config.BaseURL, rawToken)
 		msg = email.PasswordResetEmail(w.config.From, payload.Recipient, resetURL)
 	}
+	msg.IdempotencyKey = eventIDStr
 
 	// 5. Send message via configured email sender
-	sendErr := w.sender.Send(ctx, msg)
+	providerMsgID, sendErr := w.sender.Send(ctx, msg)
 	if sendErr == nil {
 		// Delivery succeeded: mark published, scrub encrypted token
-		updated, err := w.repo.CompleteEvent(ctx, event.ID, event.ClaimToken, "")
+		updated, err := w.repo.CompleteEvent(ctx, event.ID, event.ClaimToken, providerMsgID)
 		if err != nil {
 			w.logger.Error("failed to mark outbox event as completed", "event_id", eventIDStr, "error", err)
 			return
@@ -172,7 +173,11 @@ func (w *Worker) ProcessEvent(ctx context.Context, event sqlc.OutboxEvent) {
 			w.logger.Warn("stale worker fenced out on completion: lease was reclaimed", "event_id", eventIDStr)
 			return
 		}
-		w.logger.Info("email delivery successful", "event_id", eventIDStr, "event_type", event.EventType)
+		if providerMsgID != "" {
+			w.logger.Info("email delivery successful", "event_id", eventIDStr, "event_type", event.EventType, "provider_message_id", providerMsgID)
+		} else {
+			w.logger.Info("email delivery successful", "event_id", eventIDStr, "event_type", event.EventType)
+		}
 		return
 	}
 
@@ -181,7 +186,13 @@ func (w *Worker) ProcessEvent(ctx context.Context, event sqlc.OutboxEvent) {
 	currentAttempts := event.Attempts + 1
 
 	if isTransient && int(currentAttempts) < w.config.MaxRetries {
-		backoff := CalculateBackoff(int(currentAttempts), w.config.BaseRetryDelay, w.config.MaxRetryDelay)
+		var backoff time.Duration
+		var retryAfterErr *email.RetryAfterError
+		if errors.As(sendErr, &retryAfterErr) && retryAfterErr.RetryAfter > 0 {
+			backoff = retryAfterErr.RetryAfter
+		} else {
+			backoff = CalculateBackoff(int(currentAttempts), w.config.BaseRetryDelay, w.config.MaxRetryDelay)
+		}
 		nextAttempt := time.Now().UTC().Add(backoff)
 		w.logger.Warn("transient email delivery failure, scheduling retry",
 			"event_id", eventIDStr,
@@ -231,8 +242,9 @@ func isTransientError(err error) bool {
 		return true
 	}
 
-	// Message validation errors (e.g. malformed recipient format) are permanent
-	if errors.Is(err, email.ErrInvalidMessage) {
+	// Message validation errors (e.g. malformed recipient format) and explicit
+	// permanent provider rejections are non-retryable.
+	if errors.Is(err, email.ErrInvalidMessage) || errors.Is(err, email.ErrPermanentDelivery) {
 		return false
 	}
 
