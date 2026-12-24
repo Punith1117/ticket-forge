@@ -5,7 +5,7 @@
 
 ---
 
-## Part 1: Implemented State Machines
+## Authentication and Asynchronous Processing
 
 ### Registration Verification Challenge Lifecycle
 
@@ -36,6 +36,31 @@ stateDiagram-v2
 
 - Challenge token hash is validated via constant-time comparison in SQL.
 - Atomic verification and consumption in a single transaction (`UPDATE … SET consumed_at = now() WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()`) prevents race conditions and token reuse.
+
+---
+
+### Password Reset Token Lifecycle
+
+*(Implemented)*
+
+A password reset token is created when a user requests a password reset for an existing account.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: Token created (expires in 20m)
+
+    Active --> Used: Password reset succeeds
+    Active --> Expired: 20m expiration elapsed
+
+    Used --> [*]
+    Expired --> [*]
+```
+
+#### Rules
+
+- Token expires after 20 minutes and is single-use.
+- Successful reset updates the password, consumes the token, and revokes all active sessions atomically.
+- Reset requests never disclose whether an account exists.
 
 ---
 
@@ -103,7 +128,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | `pending` | `status = 'pending'` | Event ready to be claimed when `now() >= next_attempt_at`. |
 | `processing` | `status = 'processing' AND claim_token IS NOT NULL` | Exclusively leased by a worker until `claim_expires_at`. |
-| `published` | `status = 'published' AND published_at IS NOT NULL` | Terminal. Successfully sent via SMTP/broker. |
+| `published` | `status = 'published' AND published_at IS NOT NULL` | Terminal. Successfully sent via email provider (SMTP/Resend) or broker. |
 | `failed` | `status = 'failed'` | Terminal. Reached maximum retry limit (5 attempts) or unrecoverable error. |
 
 #### Rules
@@ -114,11 +139,9 @@ stateDiagram-v2
 
 ---
 
-## Part 2: Planned State Machines (Ticketing Pipeline)
+## Ticketing Pipeline
 
 ### Event Lifecycle
-
-*(Schema-only)*
 
 An event is created directly in the `active` state. It does not have Draft or Published states.
 
@@ -138,7 +161,7 @@ stateDiagram-v2
 
 | State | Meaning |
 | --- | --- |
-| `active` | Event exists and has not been cancelled. It may be bookable depending on its booking availability, sales window, and inventory. |
+| `active` | Event exists and has not been cancelled. It may be bookable depending on its booking availability, venue booking window, and inventory. |
 | `cancelled` | Organizer cancelled the event. This is a terminal state. |
 
 An active event is considered completed when the current time reaches or passes its `ends_at` timestamp. Its persisted status remains `active`.
@@ -157,9 +180,27 @@ An active event is considered completed when the current time reaches or passes 
 - Event cancellation does not wait for refund processing to finish.
 - Event completion is derived from `ends_at`; no persisted `completed` state is required.
 
+### Venue Booking Lifecycle
+
+A venue booking owns the physical venue and scheduled time window. Each active event references one venue booking belonging to the same organizer.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active: Venue booking created
+
+    Active --> Cancelled: Booking cancelled
+    Cancelled --> [*]
+```
+
+Rules:
+
+- Active venue bookings at the same venue cannot have overlapping time intervals.
+- A venue booking can be associated with at most one active event.
+- Rescheduling is allowed only while no reservation or booking history exists for the event.
+
 ### Event Rescheduling
 
-Rescheduling changes an active event's `starts_at`, `ends_at`, and optionally its venue.
+Rescheduling updates the underlying venue booking's schedule (and optionally its venue) for an active event.
 
 ```mermaid
 stateDiagram-v2
@@ -209,10 +250,9 @@ The evaluation order is:
 
 1. Event is `cancelled` → Cancelled
 2. Booking availability is `paused` → Paused
-3. Current time is before `sales_start_at` → Not started
-4. Current time is at or after `sales_end_at` → Ended
-5. All relevant inventory is exhausted → Sold out
-6. Otherwise → Available
+3. Current time is at or after the venue booking `ends_at` → Ended
+4. All relevant inventory is exhausted → Sold out
+5. Otherwise → Available
 
 ### Rules
 
@@ -299,13 +339,19 @@ A booking is created only after successful reservation confirmation.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: Payment attempt created
+    [*] --> Initializing: Payment attempt claimed for init
+
+    Initializing --> Pending: Checkout session created
+    Initializing --> Failed: Initialization failed
+    Initializing --> Expired: Init lease or attempt expired
 
     Pending --> Succeeded: Payment verified as successful
     Pending --> Failed: Payment verified as failed
+    Pending --> Expired: Attempt expired
 
     Succeeded --> [*]
     Failed --> [*]
+    Expired --> [*]
 ```
 
 ### Payment provider session state
@@ -370,14 +416,35 @@ Reservation
 - Confirmation must also verify that the associated event is still active.
 - Confirmation must be coordinated with event cancellation so that a booking cannot be confirmed after cancellation has taken effect.
 
+### Payment webhook event state
+
+Incoming payment webhooks are recorded for deduplication and processing outcome tracking.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Processing: Valid webhook received
+
+    Processing --> Processed: Event applied
+    Processing --> Ignored: Event not actionable
+    Processing --> Failed: Processing error
+
+    Processed --> [*]
+    Ignored --> [*]
+```
+
+- Each provider event ID is processed at most once.
+- Late successful payments (for expired or cancelled reservations) are recorded as `processed` and create a pending refund instead of a booking.
+
 ## Refund Lifecycle
 
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: Refund initiated
 
-    Pending --> Succeeded: Refund simulation succeeds
-    Pending --> Failed: Refund simulation fails
+    Pending --> Processing: Worker claims lease
+    Processing --> Succeeded: Refund simulation succeeds
+    Processing --> Pending: Transient failure (retry with backoff)
+    Processing --> Failed: Permanent failure or max retries
 
     Failed --> Pending: Retry initiated
 
@@ -388,11 +455,11 @@ stateDiagram-v2
 
 - Event cancellation initiates a refund for every confirmed booking associated with the event.
 - The initial version uses simulated refunds.
-- Refund records are created as part of the event cancellation transaction.
-- Refund processing happens asynchronously.
+- Refund records are created for event cancellations (with `booking_id`) and late eligible payments (with `booking_id` nullable).
+- Refund processing happens asynchronously via the refund worker with durable leasing (`claim_token`, `claim_expires_at`).
 - Refund outcomes are persisted.
-- Failed refunds can be retried using the existing refund record.
-- There is at most one refund record per booking.
+- Failed/transient refunds can be retried using the existing refund record.
+- Automatic refunds are deduplicated by `(payment_attempt_id, idempotency_key)`.
 - A successful refund must not be executed more than once for the same refund operation.
 - Refund processing must be idempotent.
 - Refund failure does not reactivate the event.

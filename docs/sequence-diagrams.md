@@ -5,7 +5,7 @@
 
 ---
 
-## Part 1: Implemented Workflows
+## Authentication and Sessions
 
 ### Registration Challenge Request
 
@@ -52,14 +52,14 @@ sequenceDiagram
 
 ### Outbox Processing and Verification Email Delivery
 
-The worker process leases batches of pending outbox events, decrypts tokens, delivers emails via SMTP, and records outcomes.
+The worker process leases batches of pending outbox events, decrypts tokens, delivers emails via the configured provider (Mailpit/SMTP or Resend), and records outcomes.
 
 ```mermaid
 sequenceDiagram
     participant W as Outbox Worker
     participant DB as PostgreSQL
     participant SEC as Security (Crypto)
-    participant SMTP as SMTP Server (Mailpit)
+    participant Email as Email Provider (Mailpit / Resend)
 
     loop Polling Loop
         W->>DB: ClaimPendingEvents (batch, lease_duration)
@@ -69,7 +69,7 @@ sequenceDiagram
         loop Each Claimed Event
             W->>SEC: DecryptToken(encrypted_token)
             W->>W: Render email body with verification token
-            W->>SMTP: Send(msg) via SMTP
+            W->>Email: Send(msg)
 
             alt Send succeeds
                 W->>DB: MarkPublished(event_id, provider_message_id)
@@ -89,7 +89,7 @@ sequenceDiagram
 - Concurrency: Multiple workers use `SKIP LOCKED` and leases (`claim_token`, `claim_expires_at`) to safely claim disjoint batches.
 - Fault tolerance: Expired leases are automatically reclaimed.
 - Retries: Exponential backoff with full jitter up to 5 attempts before terminal `failed` marking.
-- Delivery: Local development and tests use Mailpit over SMTP per ADR-013.
+- Delivery: Local development and tests use Mailpit over SMTP; production uses Resend per ADR-013.
 
 ---
 
@@ -264,9 +264,49 @@ sequenceDiagram
 
 ---
 
-## Part 2: Planned Workflows (General-Admission Ticketing Pipeline)
+### Password Reset
 
-### Create Event and Validate Venue Availability
+A user who forgot their password requests a reset link, receives it asynchronously via the outbox and email provider, then submits the token with a new password.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant API as Go API
+    participant DB as PostgreSQL
+    participant W as Outbox Worker
+    participant E as Email Provider
+
+    U->>API: Request password reset (email)
+    API->>DB: Look up user account
+    alt Account exists and not in cooldown
+        API->>DB: BEGIN
+        API->>DB: Store reset token hash (20 min expiry)
+        API->>DB: Enqueue encrypted outbox email event
+        API->>DB: COMMIT
+    end
+    API-->>U: Generic 202 Accepted (does not disclose account existence)
+
+    W->>DB: Claim pending outbox event
+    W->>E: Deliver password reset email
+    W->>DB: Mark outbox event published
+
+    U->>API: Submit reset token + new password
+    API->>DB: BEGIN
+    API->>DB: Verify reset token is valid, unexpired, and unused
+    API->>DB: Update user password hash
+    API->>DB: Mark reset token as used
+    API->>DB: Revoke all active sessions for user
+    API->>DB: COMMIT
+    API-->>U: Password reset confirmed
+```
+
+---
+
+## Ticketing Pipeline Workflows
+
+### Book Venue
+
+An organizer reserves a physical venue for a specific time window before creating an event.
 
 ```mermaid
 sequenceDiagram
@@ -274,21 +314,20 @@ sequenceDiagram
     participant API as Go API
     participant DB as PostgreSQL
 
-    O->>API: POST /api/v1/events
+    O->>API: Request venue booking (venue, starts_at, ends_at)
     API->>API: Authenticate and authorize organizer
-    API->>API: Validate event details and scheduling boundaries
+    API->>API: Validate time window
 
     API->>DB: Begin transaction
     API->>DB: Verify venue exists and is active
-    API->>DB: Insert event with status = active
+    API->>DB: Insert venue booking (status = active)
 
     alt No scheduling conflict
-        Note over DB: Database exclusion constraint accepts insert
+        Note over DB: Exclusion constraint accepts interval
         API->>DB: Commit
-        API-->>O: 201 Event created
-
+        API-->>O: 201 Venue booking created
     else Scheduling conflict
-        Note over DB: Exclusion constraint rejects insert
+        Note over DB: Exclusion constraint rejects overlapping interval
         API->>DB: Rollback
         API-->>O: 409 Venue unavailable
     end
@@ -296,7 +335,7 @@ sequenceDiagram
 
 ---
 
-### Reschedule Event
+### Create Event (Using a Venue Booking)
 
 ```mermaid
 sequenceDiagram
@@ -304,33 +343,58 @@ sequenceDiagram
     participant API as Go API
     participant DB as PostgreSQL
 
-    O->>API: PATCH /api/v1/events/{id}/schedule
+    O->>API: Create event (venue_booking_id, event details)
+    API->>API: Authenticate and authorize organizer
+
+    API->>DB: Begin transaction
+    API->>DB: Verify venue booking is active and owned by organizer
+    API->>DB: Verify no active event already uses this venue booking
+    API->>DB: Insert event with status = active and booking_status = open
+
+    alt Valid venue booking
+        API->>DB: Commit
+        API-->>O: 201 Event created
+    else Invalid, inactive, or already used booking
+        API->>DB: Rollback
+        API-->>O: 409 / 400 Request rejected
+    end
+```
+
+---
+
+### Reschedule Event
+
+An event's venue and schedule are owned by its venue booking. Rescheduling updates the venue booking (or moves to another booking) only when no reservation or booking history exists.
+
+```mermaid
+sequenceDiagram
+    actor O as Organizer
+    participant API as Go API
+    participant DB as PostgreSQL
+
+    O->>API: Update venue booking schedule / venue
     API->>API: Authenticate and authorize organizer
     API->>API: Validate proposed schedule
 
     API->>DB: Begin transaction
-    API->>DB: Lock event
-    API->>DB: Verify event belongs to organizer
-    API->>DB: Verify event is active
-    API->>DB: Verify destination venue is active
+    API->>DB: Lock venue booking and associated event
+    API->>DB: Verify organizer ownership and active status
     API->>DB: Check reservation and booking history
 
     alt No reservation or booking records exist
-        API->>DB: Update venue and schedule
+        API->>DB: Update venue booking schedule/venue
 
         alt New schedule is valid
             Note over DB: Exclusion constraint accepts update
             API->>DB: Commit
-            API-->>O: 200 Event rescheduled
-
+            API-->>O: 200 Rescheduled
         else Venue scheduling conflict
             API->>DB: Rollback
             API-->>O: 409 Venue unavailable
         end
-
     else Reservation or booking history exists
         API->>DB: Rollback
-        API-->>O: 409 Event cannot be rescheduled
+        API-->>O: 409 Cannot reschedule
     end
 ```
 
@@ -484,11 +548,10 @@ sequenceDiagram
             API-->>PP: Reject webhook
         else Valid webhook
             API->>DB: BEGIN
+            API->>DB: Insert webhook event record (status: processing)
 
-            API->>DB: Check webhook event ID for duplicate delivery
-
-            alt Webhook already processed
-                API->>DB: COMMIT or finish idempotent acknowledgement
+            alt Duplicate provider event ID
+                API->>DB: Rollback / acknowledge duplicate
                 API-->>PP: Acknowledge duplicate
             else New webhook
                 API->>DB: Resolve event, reservation and inventory IDs
@@ -501,26 +564,23 @@ sequenceDiagram
                 API->>API: Verify payment amount and currency
 
                 alt Payment captured and reservation eligible
-                    API->>DB: Record payment as captured
+                    API->>DB: Record payment as succeeded
                     API->>DB: Change reservation held to confirmed
-                    API->>DB: Decrement held_quantity
-                    API->>DB: Increment confirmed_quantity
-                    API->>DB: Record webhook event as processed
+                    API->>DB: Create booking linked to payment attempt
+                    API->>DB: Decrement held_quantity, increment sold_quantity
+                    API->>DB: Mark webhook event processed
                     API->>DB: COMMIT
-
                     API-->>PP: Acknowledge webhook
-                else Payment captured but reservation not eligible
-                    API->>DB: Record payment as captured
-                    API->>DB: Create refund job in outbox
-                    API->>DB: Record webhook event as processed
+                else Payment captured but reservation not eligible (late payment)
+                    API->>DB: Record payment as succeeded
+                    API->>DB: Create pending refund record (no booking)
+                    API->>DB: Mark webhook event processed
                     API->>DB: COMMIT
-
                     API-->>PP: Acknowledge webhook
-                else Payment failed
-                    API->>DB: Record payment as failed
-                    API->>DB: Record webhook event as processed
+                else Payment failed or irrelevant
+                    API->>DB: Update payment status if applicable
+                    API->>DB: Mark webhook event processed or ignored
                     API->>DB: COMMIT
-
                     API-->>PP: Acknowledge webhook
                 end
             end

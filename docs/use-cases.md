@@ -137,7 +137,7 @@ flowchart LR
 4. System generates a 256-bit cryptographically secure token, hashes it with SHA-256, and encrypts it with AES-256-GCM.
 5. In a single database transaction, system inserts a `registration_verification_challenges` record (24-hour expiration) and an `outbox_events` record with the encrypted token payload.
 6. API returns `202 Accepted` with a generic message.
-7. Outbox Worker claims the outbox event and sends the verification email via SMTP (Mailpit in development).
+7. Outbox Worker claims the outbox event and sends the verification email via the configured provider (Mailpit/SMTP in development, Resend in production).
 8. User receives the raw verification token and submits it along with password and display name (`POST /api/v1/auth/register/complete`).
 9. System validates password requirements (12–128 characters) and hashes it using Argon2id.
 10. In a single database transaction:
@@ -154,7 +154,7 @@ flowchart LR
 - Invalid, expired, or already consumed token (400 Bad Request).
 - Password shorter than 12 characters or longer than 128 characters (400 Bad Request).
 - Email already registered upon completion (409 Conflict).
-- Database or SMTP failure (500 Internal Server Error).
+- Database or email delivery failure (500 Internal Server Error).
 
 **Rules:**
 
@@ -227,9 +227,40 @@ flowchart LR
 
 ---
 
+### UC-01d: Reset Password
+
+*(Implemented)*
+
+**Actor:** User
+
+**Preconditions:** User has an existing verified account.
+
+**Main flow:**
+
+1. User submits their email address to request a password reset.
+2. System returns a generic acceptance response without disclosing whether the account exists.
+3. If the account exists and is not within the 60-second cooldown, system stores a single-use reset token hash (20-minute expiration) and enqueues an encrypted outbox email event.
+4. Outbox Worker delivers the password reset email via the configured email provider.
+5. User opens the link and submits the reset token with a new password.
+6. System validates the token, updates the password hash, marks the token as used, and revokes all active sessions atomically.
+
+**Failure cases:**
+
+- Request within cooldown period or rate limit exceeded.
+- Invalid, expired, or already-used reset token.
+- Password fails policy validation.
+
+**Rules:**
+
+- Reset tokens expire after 20 minutes and are single-use.
+- Reset tokens are distinct from registration verification tokens.
+- All existing sessions are revoked on successful password reset.
+
+---
+
 ### UC-02: Become an Organizer
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Authenticated User
 
@@ -259,121 +290,106 @@ flowchart LR
 - Organizer approval.
 - Organizer suspension workflows.
 
-### UC-03: Select a Venue
+### UC-03: Book a Venue
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Organizer
 
-**Preconditions:** User has a verified email address and an organizer profile.
+**Preconditions:** User has a verified email address and an active organizer profile.
 
 **Main flow:**
 
-1. Organizer searches or browses the venue catalog.
-2. System returns active venue information.
-3. Organizer selects a venue for an event.
-4. The selected venue is referenced by the event.
+1. Organizer browses active venues in the platform catalog.
+2. Organizer requests a venue booking for a specific venue and time window.
+3. System validates the time window and verifies the venue is active.
+4. System persists the venue booking as `active`, enforcing non-overlapping intervals at the database level.
+
+**Failure cases:**
+
+- Venue does not exist or is inactive.
+- Invalid time window.
+- Venue scheduling conflict (overlapping active booking).
 
 **Rules:**
 
-- Venues are platform-managed.
-- Organizers cannot create or modify venue records through the initial application.
-- Venue catalog entries are maintained through controlled operational processes.
-- Only active venues can be selected for new events or event rescheduling.
-- Selecting a venue does not guarantee that a requested time interval is available.
-- Scheduling is enforced during event creation or rescheduling.
-- Venue capacity places an upper bound on the total allocated ticket category capacity for an event.
+- Venues are platform-managed; organizers cannot create or modify venue records.
+- Only active venues can be booked.
+- Scheduling conflicts are prevented by the database exclusion constraint.
+- Venue capacity places an upper bound on total ticket category capacity for any event hosted on that booking.
 
 ### UC-04: Create an Event
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Organizer
 
 **Preconditions:**
 
-- Organizer has a verified email address.
-- Organizer has an organizer profile.
-- Selected venue exists and is active.
+- Organizer has a verified email address and an active organizer profile.
+- Organizer has an active venue booking with no active event already attached.
 
 **Main flow:**
 
-1. Organizer submits event information.
-2. Organizer selects a venue.
-3. Organizer defines event dates and the booking window.
-4. System validates the event schedule.
-5. System validates that the venue is active.
-6. System creates the event with status `active` and booking availability `open`.
-7. PostgreSQL enforces the venue scheduling exclusion constraint.
-8. Event becomes discoverable.
+1. Organizer submits event details referencing their venue booking.
+2. System verifies ownership and confirms the venue booking is active and unused.
+3. System creates the event with status `active` and booking availability `open`.
+4. Event becomes discoverable.
 
 **Failure cases:**
 
-- Invalid event schedule.
-- Venue does not exist.
-- Venue is inactive.
-- Venue scheduling conflict.
+- Venue booking does not exist, is inactive, or belongs to another organizer.
+- An active event already exists for that venue booking.
 - Invalid event information.
-- Database constraint violation.
 
 **Rules:**
 
 - Event creation does not require ticket categories to exist.
-- An event is created directly as `active`.
-- There is no Draft or Published event state.
-- Event completion is derived from `ends_at`.
-- Event scheduling constraints apply at creation time.
-- The database exclusion constraint is authoritative for concurrent scheduling operations.
+- An event is created directly as `active`; there is no Draft or Published state.
+- The venue and schedule are owned by the associated venue booking.
+- Event completion is derived from the venue booking's end time.
 
 ### UC-05: Reschedule an Event
 
-*(Schema-only / Planned)*
+*(Planned)*
 
 **Actor:** Organizer
 
 **Preconditions:**
 
-- Organizer owns the event.
+- Organizer owns the event and its venue booking.
 - Event is `active`.
 - Event has never had any reservation or booking associated with it.
 - Destination venue, if changed, is active.
 
 **Main flow:**
 
-1. Organizer submits updated event schedule and optionally a new venue.
+1. Organizer submits an updated schedule (and optionally a new venue) for the venue booking.
 2. System authenticates and authorizes the organizer.
-3. System locks the event.
-4. System verifies that the event is still active.
-5. System verifies that no reservation or booking history exists.
-6. System validates the new schedule.
-7. System validates the destination venue.
-8. System updates the event schedule and venue reference.
-9. PostgreSQL enforces the venue scheduling exclusion constraint.
-10. Transaction commits.
-11. API returns the updated event details.
+3. System locks the venue booking and associated event.
+4. System verifies that the event is active and has no reservation or booking history.
+5. System validates the new schedule and destination venue.
+6. System updates the venue booking, enforcing non-overlapping intervals at the database level.
+7. Transaction commits and returns the updated schedule.
 
 **Failure cases:**
 
-- Organizer does not own the event.
+- Organizer does not own the event/booking.
 - Event is cancelled.
 - Event has an existing or historical reservation.
-- Invalid schedule.
-- Destination venue is inactive.
+- Invalid schedule or inactive destination venue.
 - Venue scheduling conflict.
 - Concurrent reservation creation.
-- Database failure.
 
 **Rules:**
 
-- An event cannot be rescheduled after any reservation or booking has been associated with it.
-- Expired and cancelled reservations also prevent rescheduling.
+- An event cannot be rescheduled after any reservation or booking has been associated with it (including expired and cancelled reservations).
 - Reservation records are retained.
-- Rescheduling and reservation creation must be coordinated transactionally.
 - Cancelled events cannot be rescheduled.
 
 ### UC-06: Manage Ticket Categories and Prices
 
-*(Schema-only / Planned)*
+*(Partially Implemented)*
 
 **Actor:** Organizer
 
@@ -406,7 +422,7 @@ flowchart LR
 
 ### UC-07: Browse Events
 
-*(Planned)*
+*(Implemented)*
 
 **Actor:** Customer
 
@@ -434,7 +450,7 @@ flowchart LR
 
 ### UC-08: Pause or Resume Bookings
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Organizer
 
@@ -465,7 +481,7 @@ flowchart LR
 
 ### UC-09: Reserve Tickets
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Customer
 
@@ -520,7 +536,7 @@ flowchart LR
 
 ### UC-10: Confirm Reservation
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Customer
 
@@ -570,7 +586,7 @@ flowchart LR
 
 ### UC-11: Cancel Held Reservation
 
-*(Schema-only / Planned)*
+*(Planned)*
 
 **Actor:** Customer
 
@@ -610,7 +626,7 @@ flowchart LR
 
 ### UC-12: Cancel Event
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Organizer
 
@@ -647,7 +663,7 @@ flowchart LR
 
 ### UC-13: Expire Reservation
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Reservation Worker
 
@@ -679,7 +695,7 @@ flowchart LR
 
 ### UC-14: Process Refund
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Refund Worker
 
@@ -718,7 +734,7 @@ flowchart LR
 1. Outbox Worker discovers pending outbox records or records with expired leases.
 2. Worker claims a batch of events with a lease token and duration using `FOR UPDATE SKIP LOCKED`.
 3. Worker parses the payload and decrypts the sensitive token using the versioned KeyRing.
-4. Worker formats the email and sends it via SMTP (Mailpit in development).
+4. Worker formats the email and sends it via the configured provider (Mailpit/SMTP in development, Resend in production).
 5. On success, worker updates the record to `status = 'published'` with `published_at = now()`.
 6. On transient failure, worker applies exponential backoff with jitter and sets `next_attempt_at`.
 7. On repeated failure exceeding 5 attempts, worker transitions the record to `status = 'failed'` with the error message.
@@ -738,7 +754,7 @@ flowchart LR
 
 ### UC-16: View Booking History
 
-*(Schema-only / Planned)*
+*(Implemented)*
 
 **Actor:** Customer
 
@@ -759,8 +775,6 @@ flowchart LR
 
 ## Excluded Use Cases
 
-- Password-reset request and completion (schema `password_reset_tokens` exists, but application endpoints are not yet implemented).
-- Organizer profile onboarding endpoints (schema `organizer_profiles` exists, but application endpoints are not yet implemented).
 - Application-level Admin operations.
 - Manual booking overrides by an Admin.
 - Real payment capture.

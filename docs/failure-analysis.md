@@ -26,7 +26,7 @@ The system must remain correct when:
 
 | Scenario | Risk | Expected Behavior | Status |
 | --- | --- | --- | --- |
-| Registration requested within cooldown | SMTP flooding / challenge spam | Returns 429 Too Many Requests if challenge requested within 60s | **Implemented** |
+| Registration requested within cooldown | Email flooding / challenge spam | Returns 429 Too Many Requests if challenge requested within 60s | **Implemented** |
 | Registration completion with expired token (>24h) | Unauthorized account creation | Returns 400 Bad Request (`token_expired`); challenge not consumed | **Implemented** |
 | Registration completion with consumed token | Replay attack / duplicate user | Returns 400 Bad Request (`token_already_used`); atomic transaction prevents replay | **Implemented** |
 | Registration completion with invalid/malformed token | Unauthorized account creation | Returns 400 Bad Request (`invalid_token`) | **Implemented** |
@@ -38,8 +38,8 @@ The system must remain correct when:
 | Session revoked via logout | Revoked session access | Query filters on `revoked_at IS NULL`; returns 401 Unauthorized | **Implemented** |
 | PostgreSQL unavailable during session validation | False logout on infrastructure failure | Middleware catches DB error, logs it, and returns 500 Internal Server Error (never 401) | **Implemented** |
 | Outbox worker crashes after claiming events | Stalled event processing | Claim lease (`claim_expires_at`) expires; another worker reclaims via `SKIP LOCKED` | **Implemented** |
-| Outbox worker crashes after SMTP send before DB update | Duplicate email delivery | At-least-once delivery: email may resend; token hash in DB prevents duplicate consumption | **Implemented** |
-| SMTP server temporarily unavailable | Lost verification email | Worker logs error, applies exponential backoff with full jitter, sets `next_attempt_at` | **Implemented** |
+| Outbox worker crashes after email send before DB update | Duplicate email delivery | At-least-once delivery: email may resend; token hash in DB prevents duplicate consumption | **Implemented** |
+| Email provider temporarily unavailable | Lost verification email | Worker logs error, applies retry backoff, sets `next_attempt_at` | **Implemented** |
 | Outbox event exceeds max retry attempts (5) | Infinite worker retry loop | Worker transitions event status to `failed` with `last_error` for dead-letter isolation | **Implemented** |
 
 ### Planned Ticketing Pipeline Scenarios

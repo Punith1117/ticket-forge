@@ -1,7 +1,7 @@
 # Entity-Relationship Model
 
 **Status:** Accepted  
-**Scope:** Current PostgreSQL Schema (Migrations 00001–00008)
+**Scope:** Current PostgreSQL Schema (Migrations 00001–00017)
 
 ## ER Diagram
 
@@ -71,19 +71,26 @@ erDiagram
         timestamptz updated_at
     }
 
-    events {
+    venue_bookings {
         uuid id PK
         uuid organizer_profile_id FK
         uuid venue_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        text status
+        tstzrange schedule_range
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    events {
+        uuid id PK
+        uuid organizer_profile_id FK
+        uuid venue_booking_id FK
         text title
         text description
         text status
         text booking_status
-        timestamptz starts_at
-        timestamptz ends_at
-        timestamptz sales_start_at
-        timestamptz sales_end_at
-        tstzrange schedule_range
         timestamptz created_at
         timestamptz updated_at
     }
@@ -125,18 +132,38 @@ erDiagram
     payment_attempts {
         uuid id PK
         uuid reservation_id FK
+        text provider
+        text provider_order_reference
+        text provider_checkout_session_id
+        text checkout_url
         bigint amount_minor
         char currency
         text status
         text provider_reference
         text failure_reason
+        uuid init_claim_token
+        timestamptz init_lease_expires_at
+        timestamptz expires_at
         timestamptz attempted_at
         timestamptz completed_at
+    }
+
+    payment_webhook_events {
+        uuid id PK
+        text provider
+        text provider_event_id
+        uuid payment_attempt_id FK
+        text event_type
+        jsonb payload
+        text processing_status
+        timestamptz received_at
+        timestamptz processed_at
     }
 
     bookings {
         uuid id PK
         uuid reservation_id FK,UK
+        uuid payment_attempt_id FK,UK
         uuid customer_id FK
         integer quantity
         bigint unit_price_minor
@@ -149,10 +176,19 @@ erDiagram
 
     refunds {
         uuid id PK
-        uuid booking_id FK,UK
+        uuid booking_id FK
+        uuid payment_attempt_id FK
         bigint amount_minor
         char currency
         text status
+        text idempotency_key
+        text provider_refund_reference
+        integer attempts
+        timestamptz next_attempt_at
+        uuid claim_token
+        timestamptz claim_expires_at
+        timestamptz last_attempt_at
+        text last_error
         text failure_reason
         timestamptz created_at
         timestamptz completed_at
@@ -167,7 +203,13 @@ erDiagram
         integer response_status
         jsonb response_body
         timestamptz created_at
-        timestamptz expires_at
+    }
+
+    rate_limit_buckets {
+        text key PK
+        bigint tokens
+        timestamptz last_refill_at
+        timestamptz updated_at
     }
 
     outbox_events {
@@ -193,16 +235,21 @@ erDiagram
     users ||--o| organizer_profiles : may_have
     users ||--o{ sessions : has
     users ||--o{ password_reset_tokens : requests
+    organizer_profiles ||--o{ venue_bookings : books
+    venues ||--o{ venue_bookings : hosts
+    venue_bookings ||--o| events : schedules
     organizer_profiles ||--o{ events : organizes
-    venues ||--o{ events : hosts
     events ||--o{ ticket_categories : offers
     ticket_categories ||--|| inventory : tracks
     users ||--o{ reservations : places
     ticket_categories ||--o{ reservations : allocates
     reservations ||--o{ payment_attempts : has
+    payment_attempts ||--o{ payment_webhook_events : receives
+    payment_attempts ||--o{ refunds : refunds
     reservations ||--o| bookings : confirms_into
+    payment_attempts ||--o| bookings : settles
     users ||--o{ bookings : owns
-    bookings ||--o| refunds : has
+    bookings ||--o{ refunds : has
     users ||--o{ idempotency_records : creates
 ```
 
@@ -221,18 +268,21 @@ To distinguish what is operational in the codebase versus schema-only:
 | `users` | **Implemented** | Account creation on email verification, Argon2id password hash verification, unique normalized email constraint. |
 | `sessions` | **Implemented** | Stateful session persistence, SHA-256 token hashing, idle & absolute expiry, sliding idle refresh, revocation timestamp. |
 | `registration_verification_challenges` | **Implemented** | Challenge generation, encrypted outbox payload delivery, hash lookup, 24h expiration, single-use `consumed_at`. |
+| `password_reset_tokens` | **Implemented** | Token generation, encrypted outbox payload delivery, 20-min expiration, single-use `used_at`, session revocation on reset. |
 | `outbox_events` | **Implemented** | Outbox pattern persistence, batch claim with leases (`claim_token`, `claim_expires_at`), retry backoff with jitter, dead-letter `failed` marking. |
-| `password_reset_tokens` | **Schema-only** | Table and constraints exist (migration 00002, 00007). Reset initiation and completion service logic not yet implemented. |
-| `organizer_profiles` | **Schema-only** | Table exists (migration 00002, 00007). Organizer onboarding endpoints and profile creation service not yet implemented. |
-| `venues` | **Schema-only** | Table exists (migration 00003), sqlc queries exist (`venues.sql`), but API routes and catalog service are pending. |
-| `events` | **Schema-only** | Table with GiST exclusion constraint exists (migration 00004), sqlc queries exist (`events.sql`), service/routes pending. |
-| `ticket_categories` | **Schema-only** | Table exists (migration 00004), service/routes pending. |
-| `inventory` | **Schema-only** | Table exists (migration 00004), inventory allocation/release service pending. |
-| `reservations` | **Schema-only** | Table exists (migration 00005), reservation hold and expiration service pending. |
-| `payment_attempts` | **Schema-only** | Table exists (migration 00005), payment simulation service pending. |
-| `bookings` | **Schema-only** | Table exists (migration 00005), booking confirmation service pending. |
-| `refunds` | **Schema-only** | Table exists (migration 00005), refund simulation and retry worker pending. |
-| `idempotency_records` | **Schema-only** | Table exists (migration 00006), idempotency middleware pending. |
+| `rate_limit_buckets` | **Implemented** | PostgreSQL token-bucket rate limiting with atomic refill/consume updates (migration 00009). |
+| `organizer_profiles` | **Implemented** | Self-service organizer activation and resource ownership checks. |
+| `venues` | **Implemented** | Platform-managed venue catalog queries and HTTP endpoints. |
+| `venue_bookings` | **Implemented** | Organizer venue scheduling with GiST temporal exclusion constraint (migration 00011). |
+| `events` | **Implemented** | Event lifecycle tied to `venue_bookings`, booking availability controls, and cancellation worker (migrations 00011, 00012, 00017). |
+| `ticket_categories` | **Implemented** | Event ticket category definitions and capacity allocation. |
+| `inventory` | **Implemented** | Atomic reservation holds, releases, and sold quantity accounting. |
+| `reservations` | **Implemented** | 2-minute held reservations, lazy expiration, background expiration worker, and cancellation indexes (migration 00017). |
+| `payment_attempts` | **Implemented** | Simulated payment initialization lifecycle (`initializing`, `pending`, `succeeded`, `failed`, `expired`) and session metadata (migrations 00013, 00015). |
+| `payment_webhook_events` | **Implemented** | Durable webhook deduplication and processing status tracking (migrations 00014, 00016). |
+| `bookings` | **Implemented** | Confirmed booking records linked to `reservation_id` and `payment_attempt_id` (migrations 00015, 00017). |
+| `refunds` | **Implemented** | Asynchronous refund worker with leasing, retries, and `idempotency_key` deduplication (migrations 00013, 00016). |
+| `idempotency_records` | **Implemented** | Request payload hashing and duplicate response replay (migration 00010 removed `expires_at`). |
 
 ---
 
@@ -259,14 +309,15 @@ To distinguish what is operational in the codebase versus schema-only:
 - A composite unique index on `(lower(trim(name)), lower(trim(city)))` prevents duplicate venue records.
 - Deactivating a venue does not cancel existing scheduled events.
 
-### Events and Scheduling
+### Venue Bookings and Events
 
-- Each event references exactly one organizer profile and one venue with `ON DELETE RESTRICT`.
-- The persisted event lifecycle states are `active` and `cancelled`.
-- Booking availability states are `open` and `paused`.
-- `schedule_range` is a stored generated column: `tstzrange(starts_at, ends_at, '[)')`.
-- Venue scheduling conflicts are prevented at the database level by a GiST exclusion constraint (`events_venue_no_overlap EXCLUDE USING gist (venue_id WITH =, schedule_range WITH &&) WHERE (status = 'active')`).
-- Event completion is derived from time (`now() >= ends_at`) and is not a persisted column status.
+- `venue_bookings` own the venue and scheduled interval (`starts_at`, `ends_at`, and generated `schedule_range tstzrange(starts_at, ends_at, '[)')`).
+- Venue scheduling conflicts are prevented at the database level by `venue_bookings_venue_no_overlap EXCLUDE USING gist (venue_id WITH =, schedule_range WITH &&) WHERE (status = 'active')` (moved from `events` in migration 00011).
+- Each event references a `venue_booking_id` with a composite foreign key `(venue_booking_id, organizer_profile_id)` ensuring both belong to the same organizer.
+- A partial unique index `uq_events_active_venue_booking` allows at most one active event per venue booking.
+- The persisted event lifecycle states are `active` and `cancelled`, and booking availability states are `open` and `paused`.
+- Event sales windows (`sales_start_at`, `sales_end_at`) were removed in migration 00012.
+- Event completion is derived from time (`now() >= venue_bookings.ends_at`) and is not a persisted column status.
 
 ### Ticket Categories and Inventory
 
@@ -278,10 +329,11 @@ To distinguish what is operational in the codebase versus schema-only:
 
 ### Reservations, Payment Attempts, Bookings, and Refunds
 
-- `reservations` track temporary holds (status: `'held'`, `'confirmed'`, `'expired'`, `'cancelled'`). A partial index `idx_reservations_active_expiry` supports finding expired held reservations efficiently.
-- `payment_attempts` preserve history of simulated payments (`'pending'`, `'succeeded'`, `'failed'`). Multiple attempts can link to one reservation.
-- `bookings` originate from a reservation via a `UNIQUE` foreign key on `reservation_id`, guaranteeing at most one booking per reservation.
-- `refunds` track cancellation refunds via a `UNIQUE` foreign key on `booking_id`, guaranteeing at most one refund record per booking.
+- `reservations` track temporary holds (status: `'held'`, `'confirmed'`, `'expired'`, `'cancelled'`). Partial indexes support expiry sweeping and batch cancellation.
+- `payment_attempts` track checkout initialization and payment outcomes (`'initializing'`, `'pending'`, `'succeeded'`, `'failed'`, `'expired'`), provider identifiers, checkout session metadata, and initialization leases (`init_claim_token`, `init_lease_expires_at`). A partial unique index allows at most one active (`'initializing'` or `'pending'`) attempt per reservation.
+- `payment_webhook_events` deduplicate incoming webhooks by `(provider, provider_event_id)` and track `processing_status` (`'processing'`, `'processed'`, `'ignored'`, `'failed'`).
+- `bookings` originate from a reservation via a `UNIQUE` foreign key on `reservation_id` and reference the settling `payment_attempt_id` (unique when not null).
+- `refunds` reference `payment_attempt_id` (with nullable `booking_id` for late payments that never produced a booking), track worker leasing and retry fields (`attempts`, `next_attempt_at`, `claim_token`, `claim_expires_at`, `last_attempt_at`, `last_error`), and use `idempotency_key` for deduplication (partial unique index on `(payment_attempt_id, idempotency_key)` when non-empty).
 
 ### Idempotency Records and Outbox Events
 
@@ -292,13 +344,14 @@ To distinguish what is operational in the codebase versus schema-only:
 
 ## Important Database Invariants
 
-1. Every event references an existing active venue and organizer profile.
-2. Non-cancelled events at the same venue cannot have overlapping scheduled intervals (`events_venue_no_overlap`).
+1. Every event references a venue booking belonging to the same organizer profile (`fk_events_venue_booking_organizer`).
+2. Active venue bookings at the same venue cannot have overlapping scheduled intervals (`venue_bookings_venue_no_overlap`), and each venue booking can have at most one active event.
 3. Total allocated capacity across an event's ticket categories must not exceed venue physical capacity.
 4. Available inventory must never become negative (`reserved_quantity >= 0`, `sold_quantity >= 0`).
 5. A reservation can produce at most one confirmed booking (`bookings.reservation_id UNIQUE`).
-6. A booking can produce at most one refund record (`refunds.booking_id UNIQUE`).
-7. Session token hashes are 64-character lowercase hexadecimal strings (`chk_sessions_token_hash`).
-8. Sessions cannot authenticate if expired (`idle_expires_at <= now()` or `absolute_expires_at <= now()`) or revoked (`revoked_at IS NOT NULL`).
-9. Registration challenges cannot be consumed twice (`consumed_at IS NULL` check upon consumption).
-10. Outbox processing leases guarantee exclusive single-worker processing per event batch.
+6. At most one active (`initializing` or `pending`) payment attempt can exist per reservation.
+7. Refunds are deduplicated per `(payment_attempt_id, idempotency_key)` when `idempotency_key` is non-empty.
+8. Session token hashes are 64-character lowercase hexadecimal strings (`chk_sessions_token_hash`).
+9. Sessions cannot authenticate if expired (`idle_expires_at <= now()` or `absolute_expires_at <= now()`) or revoked (`revoked_at IS NOT NULL`).
+10. Registration challenges cannot be consumed twice (`consumed_at IS NULL` check upon consumption).
+11. Outbox processing leases guarantee exclusive single-worker processing per event batch.

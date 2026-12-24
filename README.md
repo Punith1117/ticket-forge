@@ -33,7 +33,7 @@ Rather than leaning on premature microservices or caching layers that compromise
 TicketForge runs as two distinct process entry points sharing cohesive domain modules:
 
 1. **API Process (`cmd/api`)**: High-throughput REST API serving customer discovery, reservations, organizer controls, and payment webhooks.
-2. **Worker Process (`cmd/worker`)**: Resilient background daemon executing the transactional outbox publisher and asynchronous task dispatch.
+2. **Worker Process (`cmd/worker`)**: Resilient background daemon executing the transactional outbox publisher, refund worker, event cancellation worker, and reservation expiration worker.
 
 ```mermaid
 flowchart TB
@@ -61,7 +61,7 @@ flowchart TB
         OutboxTable[(Outbox Lease Queue)]
     end
 
-    Mailpit[Mailpit / SMTP Gateway]
+    Email[Mailpit / Resend]
 
     Client -->|HTTP / JSON| API
     API --> Modules
@@ -70,7 +70,7 @@ flowchart TB
     Modules -.->|Schedule Constraints| Exclusion
     Modules -->|Atomic Commit| OutboxTable
     Worker <-->|FOR UPDATE SKIP LOCKED| OutboxTable
-    Worker -->|Transactional Email| Mailpit
+    Worker -->|Transactional Email| Email
 ```
 
 ---
@@ -161,7 +161,7 @@ sequenceDiagram
     participant API as API Handler
     participant DB as PostgreSQL (Outbox Table)
     participant Worker as Background Worker
-    participant SMTP as SMTP / Mailpit
+    participant Email as Email Provider (Mailpit / Resend)
 
     API->>DB: BEGIN Transaction
     API->>DB: Insert business record (e.g., verification challenge)
@@ -174,7 +174,7 @@ sequenceDiagram
 
         loop For each event in batch
             Worker->Worker: Decrypt payload using KeyRing (AES-256-GCM)
-            Worker->>SMTP: Dispatch email / message
+            Worker->>Email: Dispatch email / message
 
             alt Dispatch successful
                 Worker->>DB: UPDATE outbox_events SET status = 'published', published_at = now()
@@ -191,7 +191,7 @@ sequenceDiagram
 
 ## 🧠 Key Architectural Decisions & Engineering Trade-offs
 
-The architecture of TicketForge is documented through **22 formal Architecture Decision Records (ADRs)**. Below are key engineering decisions and justifications:
+The architecture of TicketForge is documented through **26 formal Architecture Decision Records (ADRs)**. Below are key engineering decisions and justifications:
 
 | Decision | Choice Made | Alternatives Rejected | Rationale |
 | :--- | :--- | :--- | :--- |
@@ -205,7 +205,7 @@ The architecture of TicketForge is documented through **22 formal Architecture D
 | **Rate Limiting** ([ADR-019](docs/adr/019-rate-limiting-infrastructure.md)) | **PostgreSQL Token Bucket with HMAC Keys** | In-memory limiter, Redis | Token buckets implemented directly in PostgreSQL using atomic SQL updates keep the operational footprint minimal while maintaining global rate limiting across all API nodes. HMAC protects user IP privacy. |
 | **API Idempotency** ([ADR-022](docs/adr/022-idempotency.md)) | **Idempotency Keys with Request Hashing** | Blind retries | Client mutations accept an `Idempotency-Key` header. Requests store a SHA-256 payload hash and response status in PostgreSQL, preventing duplicate charges or bookings during network retries. |
 
-*Explore all 22 ADR documents in the [`docs/adr/`](docs/adr/) directory.*
+*Explore all 26 ADR documents in the [`docs/adr/`](docs/adr/) directory.*
 
 ---
 
@@ -231,15 +231,25 @@ erDiagram
     organizer_profiles ||--o{ events : "organizes"
 
     venues ||--o{ venue_bookings : "hosts"
-    venues ||--o{ events : "located at"
+    venue_bookings ||--o| events : "schedules"
 
     events ||--o{ ticket_categories : "defines"
     ticket_categories ||--|| inventory : "tracks allocation"
     ticket_categories ||--o{ reservations : "reserved in"
 
     reservations ||--o{ payment_attempts : "attempted via"
+    payment_attempts ||--o{ payment_webhook_events : "receives"
     reservations ||--o| bookings : "confirmed into"
-    bookings ||--o| refunds : "may trigger"
+    payment_attempts ||--o| bookings : "settles"
+    payment_attempts ||--o{ refunds : "may trigger"
+    bookings ||--o{ refunds : "may trigger"
+
+    idempotency_records {
+        uuid id PK
+        uuid user_id FK
+        text operation
+        text idempotency_key
+    }
 
     outbox_events {
         uuid id PK
@@ -264,37 +274,45 @@ The project follows standard, idiomatic Go package design. Business logic is str
 
 ```text
 ticket-forge/
+├── .github/workflows/          # GitHub Actions CI (lint, build, OpenAPI check, tests)
 ├── cmd/
 │   ├── api/                    # API server entry point & HTTP router assembly
-│   └── worker/                 # Background worker entry point (outbox processor)
+│   ├── worker/                 # Background worker (outbox, refund, cancellation, expiration)
+│   └── test/                   # Disposable PostgreSQL integration test runner
 ├── db/
 │   ├── migrations/             # Versioned SQL migrations (Goose)
 │   ├── queries/                # Pure SQL query definitions (sqlc inputs)
 │   └── seeds/                  # Baseline seed data for venues and development
 ├── docs/                       # Comprehensive architectural documentation
-│   ├── adr/                    # 22 Architecture Decision Records
+│   ├── adr/                    # 26 Architecture Decision Records
+│   ├── openapi/                # Generated OpenAPI 3.1 spec (embedded & served at /openapi/)
 │   ├── hld.md                  # High-Level Design specification
 │   ├── sequence-diagrams.md    # End-to-end workflow sequence diagrams
 │   ├── state-machines.md       # Entity lifecycles & transition tables
 │   ├── er-diagram.md           # Entity relationship model documentation
 │   └── failure-analysis.md     # Production failure modes & recovery plans
+├── experiments/                # Integration test storage & concurrency experiments
 ├── internal/
 │   ├── auth/                   # Authentication, Argon2id, session middleware, rate limits
-│   ├── booking/                # Reservation lifecycle, inventory holds, confirmation
-│   ├── event/                  # Event management, scheduling boundaries, booking toggles
+│   ├── booking/                # Reservation lifecycle, inventory holds, expiration worker
+│   ├── event/                  # Event management, booking toggles, cancellation worker
+│   ├── venue/                  # Platform-managed venue catalog
 │   ├── venuebooking/           # Venue booking with GiST exclusion constraints
 │   ├── organizer/              # Self-service organizer activation & profiles
-│   ├── payment/                # Payment service, webhook verification, simulator
+│   ├── payment/                # Payment service, webhooks, refund worker, simulator
 │   │   └── simulator/          # Embedded checkout UI & HMAC signature generator
 │   ├── outbox/                 # Outbox repository, worker loop, batch leasing
 │   ├── ratelimit/              # PostgreSQL token bucket & HMAC key deriver
 │   ├── security/               # AES-256-GCM encryption, KeyRing, tokens, passwords
 │   ├── idempotency/            # Request hashing & idempotent replay repository
-│   ├── email/                  # SMTP sender (Mailpit) & HTML email templates
+│   ├── email/                  # Email senders (Mailpit/SMTP & Resend) & HTML templates
+│   ├── httpresponse/           # Shared HTTP JSON response and error helpers
 │   ├── database/               # pgx connection pool & generated sqlc models
+│   ├── testdb/                 # Ephemeral per-test database cloning
+│   ├── testfixtures/           # Reusable integration test fixtures
 │   └── config/                 # Environment-based configuration loader
 ├── compose.yaml                # PostgreSQL 18 & Mailpit local infrastructure
-├── Makefile                    # Build, test, and vet recipes
+├── Makefile                    # Build, test, vet, and openapi recipes
 ├── sqlc.yaml                   # sqlc code generation configuration
 └── go.mod                      # Go module dependencies
 ```
@@ -311,13 +329,16 @@ The project is actively under development, following an iterative, test-driven a
 | **Session Management** | ✅ Implemented | Unit + Integration | Opaque tokens, sliding 30-min idle timeout, 7-day absolute lifetime. |
 | **Rate Limiting & Abuse Defense** | ✅ Implemented | Unit + Integration | PostgreSQL token bucket, HMAC-SHA256 client masking, brute-force defense. |
 | **Transactional Outbox Worker** | ✅ Implemented | Unit + Integration | Leased batching (`SKIP LOCKED`), AES-256 payload encryption, backoff retries. |
-| **Email Delivery Adapter** | ✅ Implemented | Unit + Mock SMTP | SMTP dispatch to Mailpit, HTML templates for verification & password reset. |
+| **Email Delivery Adapter** | ✅ Implemented | Unit + Mock | Mailpit (SMTP) for local development and Resend for production, with HTML templates for verification & password reset. |
+| **Password Reset Flow** | ✅ Implemented | Unit + Integration | 20-minute single-use tokens, encrypted outbox delivery, session revocation on reset. |
 | **Venue Booking & Scheduling** | ✅ Implemented | Unit + Integration | `btree_gist` temporal exclusion constraint, scheduling validation. |
 | **Organizer Profiles** | ✅ Implemented | Unit Tests | Self-service activation, resource ownership verification. |
-| **Event Lifecycle & Availability** | ✅ Implemented | Unit + Integration | Event creation, schedule boundaries, pause/resume booking controls. |
-| **Two-Phase Ticket Reservations** | ✅ Implemented | Unit + Integration | 2-minute held TTL, concurrency-safe inventory holds, lazy expiration. |
-| **Simulated Payment Provider** | ✅ Implemented | Unit + Integration | Hosted checkout simulation, webhook HMAC-SHA256 signatures, late payment refunds. |
+| **Event Lifecycle & Availability** | ✅ Implemented | Unit + Integration | Event creation, booking toggles, background cancellation worker. |
+| **Two-Phase Ticket Reservations** | ✅ Implemented | Unit + Integration | 2-minute held TTL, concurrency-safe inventory holds, lazy & background expiration worker. |
+| **Simulated Payment Provider** | ✅ Implemented | Unit + Integration | Hosted checkout simulation, webhook deduplication & HMAC-SHA256 signatures, async refund worker. |
 | **Idempotency Layer** | ✅ Implemented | Unit + Integration | Atomic request payload hash tracking and duplicate request replay. |
+| **OpenAPI 3.1 & Scalar Docs** | ✅ Implemented | CI Drift Check | Generated with `swag`, embedded and served at `/openapi/` and `/docs`. |
+| **Integration Test Runner & CI** | ✅ Implemented | GitHub Actions | Disposable PostgreSQL container (`cmd/test`) with ephemeral per-test DB cloning. |
 | **Prometheus & OpenTelemetry** | ⏳ Planned | — | Metrics, tracing, and structured dashboards. |
 | **Redis Caching Tier** | ⏳ Planned | — | Read-through caching for high-traffic event catalog discovery. |
 
@@ -327,7 +348,7 @@ The project is actively under development, following an iterative, test-driven a
 
 ### Prerequisites
 
-- **Go**: 1.25+
+- **Go**: 1.27+
 - **Docker & Docker Compose**: For PostgreSQL 18 and Mailpit containers
 - **Make**: For running build and test targets
 
@@ -357,10 +378,10 @@ docker compose up -d
 
 ### 3. Run Migrations & Build
 
-Apply the Goose database migrations:
+Apply the Goose database migrations and build the binaries:
 
 ```bash
-# Using goose or make targets
+go tool goose -dir db/migrations postgres "$DB_URL" up
 make build
 ```
 

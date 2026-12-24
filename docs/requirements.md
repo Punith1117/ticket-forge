@@ -143,7 +143,7 @@ Platform-operated processes also maintain the initial venue catalog.
 
 ### FR-01: Identity and Access Management
 
-**Status:** Partially Implemented
+**Status:** Implemented
 
 - Users can register using an email-first challenge flow. *(Implemented)*
 - Password hashing using Argon2id with memory-hard parameters. *(Implemented)*
@@ -152,17 +152,17 @@ Platform-operated processes also maintain the initial venue catalog.
 - Session authentication middleware attaches user identity to request context. *(Implemented)*
 - Users can log out, revoking their session and clearing their cookie. *(Implemented)*
 - Every registered user can perform customer operations. *(Implemented in domain model)*
-- Users can obtain an organizer profile. *(Schema-only: table exists, endpoint pending)*
-- Organizer activation is immediate in the initial version. *(Pending)*
-- Organizer-only operations require an organizer profile. *(Pending)*
-- Organizers can manage only their own events. *(Pending)*
-- Customers can access only their own private reservations and bookings. *(Pending)*
+- Users can obtain an organizer profile. *(Implemented)*
+- Organizer activation is immediate in the initial version. *(Implemented)*
+- Organizer-only operations require an organizer profile. *(Implemented)*
+- Organizers can manage only their own events. *(Implemented)*
+- Customers can access only their own private reservations and bookings. *(Implemented)*
 
 ### FR-02: Venue Catalog
 
-**Status:** Schema-Only
+**Status:** Implemented
 
-- The platform maintains a catalog of venues. *(Schema and sqlc queries exist)*
+- The platform maintains a catalog of venues. *(Implemented)*
 - Venue records contain:
   - Name.
   - Slug (unique URL identifier).
@@ -171,7 +171,7 @@ Platform-operated processes also maintain the initial venue catalog.
   - Physical capacity.
   - Active/inactive state (`is_active`).
 - Country codes use ISO 3166-1 alpha-2 (`'IN'`).
-- Organizers can browse and select existing active venues. *(Pending)*
+- Organizers can browse and select existing active venues. *(Implemented)*
 - Organizers cannot create or modify venue records through the initial application.
 - Venue catalog entries are maintained through controlled operational processes.
 - A venue can host multiple events, provided their scheduled intervals do not overlap.
@@ -185,7 +185,7 @@ Platform-operated processes also maintain the initial venue catalog.
 
 ### FR-03: Event Management and Scheduling
 
-**Status:** Schema-Only (Table with exclusion constraint and sqlc queries exist; API routes pending)
+**Status:** Partially Implemented *(Event creation, cancellation, and discovery implemented; rescheduling endpoint planned)*
 
 - Organizers can create events at existing active venues.
 - Each event belongs to exactly one organizer.
@@ -242,7 +242,7 @@ Non-cancelled events at the same venue must not have overlapping scheduled inter
 
 ### FR-04: Ticket Category Management
 
-**Status:** Schema-Only
+**Status:** Partially Implemented *(Inline creation and listing implemented; standalone category update endpoints planned)*
 
 - Organizers can create ticket categories for an event.
 - An event can have zero or more ticket categories.
@@ -258,7 +258,7 @@ Non-cancelled events at the same venue must not have overlapping scheduled inter
 
 ### FR-05: Booking Availability Controls
 
-**Status:** Schema-Only
+**Status:** Implemented
 
 Booking availability is separate from the event lifecycle.
 
@@ -292,7 +292,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-06: Event Discovery
 
-**Status:** Pending
+**Status:** Implemented
 
 - Customers can browse active events.
 - Customers can view event details.
@@ -302,7 +302,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-07: Reservation Management
 
-**Status:** Schema-Only
+**Status:** Partially Implemented *(Reserve, view, and expire implemented; customer cancellation endpoint planned)*
 
 - Customers can reserve a positive quantity of tickets.
 - Reservations temporarily hold inventory.
@@ -319,7 +319,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-08: Payment and Booking
 
-**Status:** Schema-Only
+**Status:** Implemented
 
 - Customers can attempt to confirm eligible reservations through simulated payment.
 - Simulated payment can produce success or failure.
@@ -336,7 +336,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-09: Event Cancellation and Refunds
 
-**Status:** Schema-Only
+**Status:** Implemented
 
 - Organizers can cancel their own active events.
 - Event cancellation is terminal.
@@ -357,7 +357,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-10: Inventory Correctness
 
-**Status:** Schema-Only
+**Status:** Implemented
 
 - The system must prevent overselling.
 - Concurrent reservation attempts must be handled safely.
@@ -372,7 +372,7 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 ### FR-11: Idempotency
 
-**Status:** Schema-Only
+**Status:** Implemented
 
 - Reservation and confirmation endpoints support idempotency keys.
 - Repeating an operation with the same key must not create duplicate logical operations.
@@ -386,15 +386,15 @@ Event cancellation overrides booking availability and prevents new reservations 
 
 - Transactional outbox persistence and worker claiming with leases (`claim_token`, `claim_expires_at`). *(Implemented)*
 - Exponential backoff retry with full jitter and terminal failure marking. *(Implemented)*
-- Transactional email dispatch via Mailpit/SMTP. *(Implemented)*
-- Background workers process reservation expiration. *(Pending)*
+- Transactional email dispatch via Mailpit/SMTP (development) and Resend (production). *(Implemented)*
+- Background workers process reservation expiration. *(Implemented)*
 - Business events are recorded for reliable publication. *(Outbox implemented; message broker transport pending)*
-- Event cancellation durably records the work required for asynchronous refund processing. *(Pending)*
-- Event cancellation and Held reservation invalidation must be committed consistently. *(Pending)*
-- Failed asynchronous operations can be retried. *(Implemented for outbox worker)*
+- Event cancellation durably records the work required for asynchronous refund processing. *(Implemented)*
+- Event cancellation and Held reservation invalidation must be committed consistently. *(Implemented)*
+- Failed asynchronous operations can be retried. *(Implemented)*
 - Repeatedly failing messages can be isolated. *(Implemented via `status = 'failed'` dead-letter)*
-- Consumers safely handle duplicate message delivery. *(Pending)*
-- Worker restarts must not cause duplicate inventory release, booking confirmation, or refunds. *(Pending)*
+- Consumers safely handle duplicate message delivery. *(Implemented for webhooks and refunds)*
+- Worker restarts must not cause duplicate inventory release, booking confirmation, or refunds. *(Implemented)*
 
 ### FR-13: Operations and Observability
 

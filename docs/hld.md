@@ -112,17 +112,18 @@ Responsibilities:
 - AES-256-GCM encryption of outbox payloads using a versioned KeyRing.
 - Authorization and resource ownership context (`UserFromContext`).
 
-Every registered user has customer capabilities. Organizer capabilities are granted through an organizer profile (schema exists; profile creation endpoint is pending).
+Every registered user has customer capabilities. Organizer capabilities are granted through a self-service organizer profile.
 
 Email verification is required before account creation: users do not exist in the database until completing registration with a valid verification challenge.
 
 ### Catalog
 
-*(Schema-only)*
+*(Implemented)*
 
 Responsibilities:
 
 - Platform-managed venue catalog.
+- Organizer venue bookings with GiST exclusion constraints.
 - Event creation and management.
 - Event rescheduling and cancellation.
 - Ticket category management.
@@ -130,11 +131,9 @@ Responsibilities:
 - Venue scheduling validation.
 - Venue capacity validation.
 
-Venues, events, and ticket categories have database schemas and sqlc queries generated, but HTTP handlers and service layer are pending implementation.
-
 ### Inventory
 
-*(Schema-only)*
+*(Implemented)*
 
 Responsibilities:
 
@@ -144,62 +143,56 @@ Responsibilities:
 - Inventory invariants.
 - Concurrency control.
 
-PostgreSQL schema exists (`inventory` table tracking `reserved_quantity` and `sold_quantity`). Service logic pending implementation.
-
 ### Booking
 
-*(Schema-only)*
+*(Implemented)*
 
 Responsibilities:
 
 - Reservation creation.
-- Reservation expiration.
+- Reservation expiration (lazy and background worker).
 - Booking confirmation.
 - Reservation cancellation.
 - Idempotency coordination.
 - Historical price snapshots.
 
-Schema exists (`reservations`, `bookings`). Service logic pending implementation.
-
 ### Payment Simulation
 
-*(Schema-only)*
+*(Implemented)*
 
 Responsibilities:
 
-- Simulated payment attempts.
+- Simulated payment attempts and hosted checkout (disabled in production).
+- Webhook signature verification and deduplication (`payment_webhook_events`).
 - Success and failure outcomes.
-- Payment attempt persistence.
+- Payment attempt persistence and initialization lifecycle.
 - Payment retries while a reservation remains eligible.
-
-Schema exists (`payment_attempts`). Service logic pending implementation.
 
 ### Refund Processing
 
-*(Schema-only)*
+*(Implemented)*
 
 Responsibilities:
 
-- Creating refund records during event cancellation.
-- Processing pending refunds.
+- Creating refund records during event cancellation and late payments.
+- Processing pending refunds asynchronously via the refund worker.
 - Recording simulated refund outcomes.
-- Retrying failed refunds.
+- Retrying failed refunds with durable leasing.
 - Preventing duplicate refund operations.
-
-Schema exists (`refunds`). Service logic pending implementation.
 
 ### Asynchronous Processing
 
-*(Implemented for Outbox & Transactional Email; Planned for Event Broker & Refunds)*
+*(Implemented for Outbox, Email, Expiration, Refunds & Cancellation; Planned for Message Broker)*
 
 Responsibilities:
 
 - Transactional outbox pattern.
 - Outbox worker process with batch leasing (`claim_token`, `claim_expires_at`).
 - Exponential backoff retry with jitter and max-attempt failure handling.
-- SMTP transactional email dispatch (Mailpit in development per ADR-013).
-- Reservation expiration worker (planned).
-- Asynchronous refund worker (planned).
+- Transactional email dispatch (SMTP/Mailpit in development, Resend in production per ADR-013).
+- Reservation expiration worker.
+- Asynchronous refund worker.
+- Event cancellation worker.
 - External message broker transport (planned).
 
 The transactional outbox ensures that business changes and corresponding event records are committed atomically.
@@ -333,10 +326,12 @@ Stateful authentication sessions are persisted in PostgreSQL, allowing requests 
 | Password hashing | Argon2id | Selected & Implemented |
 | Token encryption | AES-256-GCM with versioned KeyRing | Selected & Implemented |
 | Asynchronous outbox worker | Polling PostgreSQL outbox with batch leasing | Selected & Implemented |
-| Email delivery | SMTP (Mailpit for dev/test, Resend for prod) | Selected & Implemented |
-| Cache and rate limiting | PostgreSQL & Redis | Planned |
+| Email delivery | Mailpit (SMTP) for dev/test, Resend for prod | Selected & Implemented |
+| Rate limiting | PostgreSQL token bucket | Selected & Implemented |
+| Caching | Redis | Planned |
 | Messaging | Message broker | Planned |
-| API testing | Bruno, curl, Go integration tests | Selected & Implemented |
+| API Documentation | OpenAPI 3.1 (`swag`) + Scalar (`/openapi/`, `/docs`) | Selected & Implemented |
+| API & DB testing | Bruno, curl, Go tests, `cmd/test` disposable Postgres runner | Selected & Implemented |
 | Metrics | Prometheus | Planned |
 | Dashboards | Grafana | Planned |
 | Load testing | To be selected | Planned |
