@@ -45,6 +45,7 @@ type Handler struct {
 	limiter       ratelimit.Limiter
 	keyDeriver    *ratelimit.KeyDeriver
 	ipExtractor   *IPExtractor
+	appReturnURL  string
 }
 
 // NewHandler constructs a new auth Handler.

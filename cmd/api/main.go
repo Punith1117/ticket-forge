@@ -140,6 +140,7 @@ func main() {
 		os.Getenv("SECURE_COOKIES") == "true",
 		auth.WithRateLimiter(limiter, keyDeriver),
 		auth.WithIPExtractor(ipExtractor),
+		auth.WithAppReturnURL(os.Getenv("APP_RETURN_URL")),
 	)
 
 	// Organizer Service & Handler
@@ -224,6 +225,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	authHandler.RegisterRoutes(mux)
+	authHandler.RegisterWebRoutes(mux)
 	organizerHandler.RegisterRoutes(mux, authHandler)
 	venueHandler.RegisterRoutes(mux)
 	venueBookingHandler.RegisterRoutes(mux, authHandler)
