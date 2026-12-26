@@ -237,6 +237,7 @@ func main() {
 	isDevMode := os.Getenv("ENV") != "production"
 	if isDevMode && payCfg.Provider == "simulated" {
 		simProvider.SetSessionLookup(&sessionLookupAdapter{pool: pool, provider: simProvider.Name()})
+		simProvider.SetReturnURL(os.Getenv("CHECKOUT_RETURN_URL"))
 		simProvider.RegisterRoutes(mux)
 		logger.Info("Simulated payment hosted checkout enabled", "provider", payCfg.Provider)
 	}

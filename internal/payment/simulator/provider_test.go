@@ -257,6 +257,15 @@ func TestSimulator_HostedCheckoutPage(t *testing.T) {
 		if strings.Contains(body, testSecret) {
 			t.Error("security violation: webhook secret exposed in HTML")
 		}
+		if !strings.Contains(body, `name="viewport"`) {
+			t.Error("expected viewport meta tag for mobile rendering")
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("expected Cache-Control: no-store, got %q", got)
+		}
+		if got := rec.Header().Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("expected Referrer-Policy: no-referrer, got %q", got)
+		}
 	})
 
 	t.Run("Missing session_id query parameter returns 400", func(t *testing.T) {
@@ -425,6 +434,78 @@ func TestSimulator_OutcomeSubmission(t *testing.T) {
 
 		if rec2.Code != http.StatusConflict {
 			t.Errorf("expected 409 Conflict when session already completed, got %d", rec2.Code)
+		}
+	})
+
+	t.Run("Browser form submission returns HTML result page with return URL", func(t *testing.T) {
+		prov.SetReturnURL("ticketforge://payment-return")
+		t.Cleanup(func() { prov.SetReturnURL("") })
+
+		sessHTML, _ := prov.CreateCheckoutSession(context.Background(), payment.CreateCheckoutSessionRequest{
+			PaymentAttemptID: "p-sub-html",
+			ReservationID:    "r-sub-html",
+			AmountMinor:      20000,
+			Currency:         "INR",
+			ExpiresAt:        exp,
+		})
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/checkout/"+sessHTML.ProviderSessionID+"/complete", strings.NewReader("outcome=succeeded"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", "text/html,application/xhtml+xml")
+
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+			t.Errorf("expected text/html Content-Type, got %q", ct)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("expected Cache-Control: no-store, got %q", got)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Payment Succeeded") {
+			t.Error("expected HTML result page to contain outcome badge")
+		}
+		if !strings.Contains(body, "ticketforge://payment-return") {
+			t.Error("expected HTML result page to contain configured return URL")
+		}
+		if !strings.Contains(body, "session_id="+sessHTML.ProviderSessionID) {
+			t.Error("expected return URL to include session_id query param")
+		}
+	})
+
+	t.Run("JSON POST continues to return application/json", func(t *testing.T) {
+		sessJSON, _ := prov.CreateCheckoutSession(context.Background(), payment.CreateCheckoutSessionRequest{
+			PaymentAttemptID: "p-sub-json",
+			ReservationID:    "r-sub-json",
+			AmountMinor:      20000,
+			Currency:         "INR",
+			ExpiresAt:        exp,
+		})
+
+		reqBody := []byte(`{"outcome":"failed","failure_reason":"card_declined"}`)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/checkout/"+sessJSON.ProviderSessionID+"/complete", bytes.NewReader(reqBody))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/html")
+
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Errorf("expected application/json Content-Type, got %q", ct)
+		}
+		var resp simulator.CheckoutCompletionResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("failed to decode JSON response: %v", err)
+		}
+		if resp.Outcome != "failed" || resp.SessionID != sessJSON.ProviderSessionID {
+			t.Errorf("unexpected JSON response: %+v", resp)
 		}
 	})
 }

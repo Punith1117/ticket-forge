@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{if .ReturnURL}}
+    <meta http-equiv="refresh" content="2;url={{.ReturnURL}}">
+    {{end}}
+    <title>Payment Result — TicketForge</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #1e293b; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 16px; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); padding: 32px; width: 100%; max-width: 440px; text-align: center; }
+        .badge { display: inline-block; padding: 6px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; margin-bottom: 16px; }
+        .badge-success { background: #dcfce7; color: #166534; }
+        .badge-failure { background: #fee2e2; color: #991b1b; }
+        h1 { font-size: 20px; margin: 0 0 12px; color: #0f172a; }
+        .note { font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 24px; }
+        .details { text-align: left; margin-bottom: 24px; }
+        .detail-row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        .detail-label { color: #64748b; }
+        .detail-value { font-weight: 600; word-break: break-all; text-align: right; }
+        .btn-return { display: inline-block; width: 100%; padding: 12px 20px; border-radius: 8px; background: #2563eb; color: #ffffff; font-weight: 600; font-size: 14px; text-decoration: none; transition: background 0.15s; }
+        .btn-return:hover { background: #1d4ed8; }
+        .notice { font-size: 12px; color: #94a3b8; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <main class="card">
+        {{if .IsSuccess}}
+        <span class="badge badge-success">Payment Succeeded</span>
+        <h1>Payment received</h1>
+        {{else}}
+        <span class="badge badge-failure">Payment Failed</span>
+        <h1>Payment declined</h1>
+        {{end}}
+
+        <p class="note">Returning you to TicketForge. Your booking status will update once confirmed.</p>
+
+        <div class="details">
+            <div class="detail-row">
+                <span class="detail-label">Order Reference</span>
+                <span class="detail-value">{{.OrderRef}}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Session ID</span>
+                <span class="detail-value">{{.SessionID}}</span>
+            </div>
+        </div>
+
+        {{if .ReturnURL}}
+        <a class="btn-return" href="{{.ReturnURL}}">Return to TicketForge</a>
+        {{end}}
+
+        <div class="notice">
+            TicketForge Simulated Gateway (Development Only)
+        </div>
+    </main>
+</body>
+</html>

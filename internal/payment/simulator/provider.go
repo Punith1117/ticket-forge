@@ -35,6 +35,7 @@ type Provider struct {
 	secret             []byte
 	webhookURL         string
 	baseURL            string
+	returnURL          string
 	client             *Client
 	tolerance          time.Duration
 	sessions           *SessionStore
@@ -81,6 +82,29 @@ func (p *Provider) Secret() []byte {
 
 func (p *Provider) SetBaseURL(baseURL string) {
 	p.baseURL = strings.TrimRight(baseURL, "/")
+}
+
+// SetReturnURL configures an optional redirect target shown on the browser
+// checkout result page (e.g. "ticketforge://payment-return").
+// Unsafe schemes such as javascript:, data:, vbscript:, and file: are ignored.
+func (p *Provider) SetReturnURL(returnURL string) {
+	trimmed := strings.TrimSpace(returnURL)
+	if trimmed == "" {
+		p.returnURL = ""
+		return
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Scheme == "" {
+		p.returnURL = ""
+		return
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "javascript", "data", "vbscript", "file":
+		p.returnURL = ""
+		return
+	default:
+		p.returnURL = trimmed
+	}
 }
 
 func (p *Provider) SetWebhookURL(webhookURL string) {

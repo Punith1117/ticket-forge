@@ -1,12 +1,15 @@
 package simulator
 
 import (
+	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -127,62 +130,32 @@ type checkoutTemplateData struct {
 	Currency        string
 }
 
-const checkoutHTMLTemplate = `<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>TicketForge Simulated Hosted Checkout</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; color: #1e293b; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
-        .card { background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); padding: 32px; width: 100%; max-width: 440px; }
-        h1 { font-size: 20px; margin-top: 0; margin-bottom: 24px; text-align: center; color: #0f172a; }
-        .detail-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
-        .detail-label { color: #64748b; }
-        .detail-value { font-weight: 600; word-break: break-all; }
-        .amount-row { font-size: 18px; color: #0284c7; border-bottom: none; padding-top: 16px; }
-        .actions { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; }
-        button { padding: 12px 20px; border: none; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; transition: background 0.15s; }
-        .btn-success { background: #16a34a; color: white; }
-        .btn-success:hover { background: #15803d; }
-        .btn-failure { background: #dc2626; color: white; }
-        .btn-failure:hover { background: #b91c1c; }
-        .notice { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 20px; }
-    </style>
-</head>
-<body>
-    <div class="card">
-        <h1>Simulated Payment Gateway</h1>
-        <div class="detail-row">
-            <span class="detail-label">Session ID</span>
-            <span class="detail-value">{{.SessionID}}</span>
-        </div>
-        <div class="detail-row">
-            <span class="detail-label">Order Reference</span>
-            <span class="detail-value">{{.OrderRef}}</span>
-        </div>
-        <div class="detail-row amount-row">
-            <span class="detail-label">Total Payable</span>
-            <span class="detail-value">{{.AmountFormatted}} {{.Currency}}</span>
-        </div>
-        <div class="actions">
-            <form method="POST" action="/api/v1/checkout/{{.SessionID}}/complete">
-                <input type="hidden" name="outcome" value="succeeded">
-                <button type="submit" class="btn-success" style="width: 100%;">Complete Payment (Success)</button>
-            </form>
-            <form method="POST" action="/api/v1/checkout/{{.SessionID}}/complete">
-                <input type="hidden" name="outcome" value="failed">
-                <input type="hidden" name="failure_reason" value="card_declined">
-                <button type="submit" class="btn-failure" style="width: 100%;">Fail Payment (Decline)</button>
-            </form>
-        </div>
-        <div class="notice">
-            TicketForge Simulated Gateway (Development Only)
-        </div>
-    </div>
-</body>
-</html>`
+//go:embed templates/*.html
+var checkoutTemplatesFS embed.FS
 
-var checkoutTmpl = template.Must(template.New("checkout").Parse(checkoutHTMLTemplate))
+var checkoutTemplates = template.Must(template.ParseFS(checkoutTemplatesFS, "templates/*.html"))
+
+type checkoutResultData struct {
+	IsSuccess bool
+	OrderRef  string
+	SessionID string
+	ReturnURL template.URL
+}
+
+func buildReturnURL(baseReturnURL, sessionID string, outcome payment.PaymentOutcome) string {
+	if baseReturnURL == "" {
+		return ""
+	}
+	u, err := url.Parse(baseReturnURL)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	q.Set("session_id", sessionID)
+	q.Set("outcome", string(outcome))
+	u.RawQuery = q.Encode()
+	return u.String()
+}
 
 // RegisterRoutes registers the hosted checkout GET page and POST outcome endpoint.
 func (p *Provider) RegisterRoutes(mux *http.ServeMux) {
@@ -257,9 +230,18 @@ func (p *Provider) HandleCheckoutPage(w http.ResponseWriter, r *http.Request) {
 		Currency:        session.Currency,
 	}
 
+	var buf bytes.Buffer
+	if err := checkoutTemplates.ExecuteTemplate(&buf, "checkout.html", data); err != nil {
+		_ = httpresponse.WriteError(w, http.StatusInternalServerError, "CHECKOUT_RENDER_FAILED", "Failed to render checkout page.")
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_ = checkoutTmpl.Execute(w, data)
+	_, _ = w.Write(buf.Bytes())
 }
 
 type completeOutcomeRequest struct {
@@ -350,6 +332,30 @@ func (p *Provider) HandleCompleteSession(w http.ResponseWriter, r *http.Request)
 		outcomeReq.FailureReason,
 	); err != nil {
 		_ = httpresponse.WriteError(w, http.StatusBadGateway, "WEBHOOK_DELIVERY_FAILED", fmt.Sprintf("Failed to deliver signed webhook: %v", err))
+		return
+	}
+
+	isBrowserForm := !strings.Contains(contentType, "application/json") && strings.Contains(r.Header.Get("Accept"), "text/html")
+	if isBrowserForm {
+		resultData := checkoutResultData{
+			IsSuccess: outcome == payment.PaymentOutcomeSucceeded,
+			OrderRef:  session.OrderRef,
+			SessionID: sessionID,
+			// ReturnURL is validated by SetReturnURL (rejecting javascript/data/vbscript/file)
+			// and query-encoded via net/url so custom app schemes like ticketforge:// are preserved.
+			ReturnURL: template.URL(buildReturnURL(p.returnURL, sessionID, outcome)),
+		}
+		var buf bytes.Buffer
+		if err := checkoutTemplates.ExecuteTemplate(&buf, "checkout_result.html", resultData); err != nil {
+			_ = httpresponse.WriteError(w, http.StatusInternalServerError, "CHECKOUT_RENDER_FAILED", "Failed to render checkout result page.")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(buf.Bytes())
 		return
 	}
 
