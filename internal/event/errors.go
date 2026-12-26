@@ -39,6 +39,10 @@ var (
 		"event: event is already cancelled",
 	)
 
+	ErrEventEnded = errors.New(
+		"event: event has already ended",
+	)
+
 	ErrInvalidBookingStatus = errors.New(
 		"invalid booking status",
 	)

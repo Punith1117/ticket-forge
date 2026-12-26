@@ -128,12 +128,21 @@ func (s *Service) CreateReservation(
 
 	// Lock order matters. Keep this order consistent with other
 	// reservation lifecycle operations as we implement them.
-	_, err = s.repository.LockBookableEvent(ctx, tx, eventDBID)
+	eventRow, err := s.repository.LockEventForReservationLifecycle(ctx, tx, eventDBID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return response, ErrEventNotBookable
 		}
 		return response, fmt.Errorf("booking: validate event: %w", err)
+	}
+	if eventRow.Status != "active" || eventRow.VenueBookingStatus != "active" {
+		return response, ErrEventNotBookable
+	}
+	if !eventRow.EventEndsAt.Valid || !time.Now().UTC().Before(eventRow.EventEndsAt.Time) {
+		return response, ErrEventEnded
+	}
+	if eventRow.BookingStatus != "open" {
+		return response, ErrEventNotBookable
 	}
 
 	category, err := s.repository.LockActiveTicketCategory(
@@ -305,11 +314,17 @@ func (s *Service) ConfirmReservationPayment(
 		return ConfirmationResult{}, fmt.Errorf("booking: lock event for lifecycle: %w", err)
 	}
 
-	// 3. Verify event is still eligible for confirmation (cancelled events reject confirmation)
+	// 3. Verify event is still eligible for confirmation (cancelled or ended events reject confirmation)
 	if eventRow.Status != "active" {
 		return ConfirmationResult{
 			Status:           ConfirmationStatusIneligible,
 			IneligibleReason: ErrEventCancelled,
+		}, nil
+	}
+	if eventRow.VenueBookingStatus != "active" || !eventRow.EventEndsAt.Valid || !time.Now().UTC().Before(eventRow.EventEndsAt.Time) {
+		return ConfirmationResult{
+			Status:           ConfirmationStatusIneligible,
+			IneligibleReason: ErrEventEnded,
 		}, nil
 	}
 

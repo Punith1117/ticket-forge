@@ -67,7 +67,7 @@ func (h *Handler) RegisterRoutes(
 // @Failure 400 {object} httpresponse.ErrorResponse "Invalid request, ticket category ID, quantity, or idempotency key"
 // @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
 // @Failure 404 {object} httpresponse.ErrorResponse "Ticket category unavailable"
-// @Failure 409 {object} httpresponse.ErrorResponse "Event not bookable, insufficient inventory, or idempotency key reused"
+// @Failure 409 {object} httpresponse.ErrorResponse "Event not bookable, event ended, insufficient inventory, or idempotency key reused"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
 // @Router /api/v1/events/{id}/reservations [post]
 func (h *Handler) CreateReservation(w http.ResponseWriter, r *http.Request) {
@@ -209,6 +209,11 @@ func (h *Handler) handleServiceError(w http.ResponseWriter, err error) bool {
 
 	case errors.Is(err, idempotency.ErrIncompleteRecord):
 		return false
+
+	case errors.Is(err, ErrEventEnded):
+		status = http.StatusConflict
+		code = "EVENT_ENDED"
+		message = "Event has already ended."
 
 	case errors.Is(err, ErrEventNotBookable):
 		status = http.StatusConflict

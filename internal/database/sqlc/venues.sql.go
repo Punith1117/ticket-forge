@@ -258,6 +258,7 @@ JOIN organizer_profiles op ON op.id = e.organizer_profile_id
 WHERE vb.venue_id = $1
   AND vb.status = 'active'
   AND e.status = 'active'
+  AND vb.ends_at > now()
 ORDER BY vb.starts_at ASC, e.id ASC
 `
 

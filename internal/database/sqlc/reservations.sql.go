@@ -787,12 +787,16 @@ func (q *Queries) LockActiveTicketCategory(ctx context.Context, arg LockActiveTi
 
 const lockBookableEvent = `-- name: LockBookableEvent :one
 
-SELECT id, status, booking_status
-FROM events
-WHERE id = $1
-  AND status = 'active'
-  AND booking_status = 'open'
-FOR UPDATE
+SELECT e.id, e.status, e.booking_status
+FROM events e
+JOIN venue_bookings vb
+    ON vb.id = e.venue_booking_id
+WHERE e.id = $1
+  AND e.status = 'active'
+  AND e.booking_status = 'open'
+  AND vb.status = 'active'
+  AND vb.ends_at > clock_timestamp()
+FOR UPDATE OF e
 `
 
 type LockBookableEventRow struct {
@@ -814,16 +818,25 @@ func (q *Queries) LockBookableEvent(ctx context.Context, eventID pgtype.UUID) (L
 }
 
 const lockEventForReservationLifecycle = `-- name: LockEventForReservationLifecycle :one
-SELECT id, status, booking_status
-FROM events
-WHERE id = $1
-FOR UPDATE
+SELECT
+    e.id,
+    e.status,
+    e.booking_status,
+    vb.status AS venue_booking_status,
+    vb.ends_at AS event_ends_at
+FROM events e
+JOIN venue_bookings vb
+    ON vb.id = e.venue_booking_id
+WHERE e.id = $1
+FOR UPDATE OF e
 `
 
 type LockEventForReservationLifecycleRow struct {
-	ID            pgtype.UUID `db:"id" json:"id"`
-	Status        string      `db:"status" json:"status"`
-	BookingStatus string      `db:"booking_status" json:"booking_status"`
+	ID                 pgtype.UUID        `db:"id" json:"id"`
+	Status             string             `db:"status" json:"status"`
+	BookingStatus      string             `db:"booking_status" json:"booking_status"`
+	VenueBookingStatus string             `db:"venue_booking_status" json:"venue_booking_status"`
+	EventEndsAt        pgtype.Timestamptz `db:"event_ends_at" json:"event_ends_at"`
 }
 
 // Used by expiration and confirmation workflows.
@@ -831,7 +844,13 @@ type LockEventForReservationLifecycleRow struct {
 func (q *Queries) LockEventForReservationLifecycle(ctx context.Context, eventID pgtype.UUID) (LockEventForReservationLifecycleRow, error) {
 	row := q.db.QueryRow(ctx, lockEventForReservationLifecycle, eventID)
 	var i LockEventForReservationLifecycleRow
-	err := row.Scan(&i.ID, &i.Status, &i.BookingStatus)
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.BookingStatus,
+		&i.VenueBookingStatus,
+		&i.EventEndsAt,
+	)
 	return i, err
 }
 

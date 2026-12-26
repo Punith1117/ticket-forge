@@ -5,12 +5,16 @@
 -- name: LockBookableEvent :one
 -- Locks the event and verifies that new reservations are allowed.
 -- This must be the first lock acquired during reservation creation.
-SELECT id, status, booking_status
-FROM events
-WHERE id = @event_id
-  AND status = 'active'
-  AND booking_status = 'open'
-FOR UPDATE;
+SELECT e.id, e.status, e.booking_status
+FROM events e
+JOIN venue_bookings vb
+    ON vb.id = e.venue_booking_id
+WHERE e.id = @event_id
+  AND e.status = 'active'
+  AND e.booking_status = 'open'
+  AND vb.status = 'active'
+  AND vb.ends_at > clock_timestamp()
+FOR UPDATE OF e;
 
 -- name: LockActiveTicketCategory :one
 -- Locks the category and verifies that it belongs to the event.
@@ -211,10 +215,17 @@ LIMIT @limit_count;
 -- name: LockEventForReservationLifecycle :one
 -- Used by expiration and confirmation workflows.
 -- Unlike LockBookableEvent, this does not require booking_status = open.
-SELECT id, status, booking_status
-FROM events
-WHERE id = @event_id
-FOR UPDATE;
+SELECT
+    e.id,
+    e.status,
+    e.booking_status,
+    vb.status AS venue_booking_status,
+    vb.ends_at AS event_ends_at
+FROM events e
+JOIN venue_bookings vb
+    ON vb.id = e.venue_booking_id
+WHERE e.id = @event_id
+FOR UPDATE OF e;
 
 -- name: ExpireReservation :execrows
 -- Only expires a reservation that is still held and past its deadline.

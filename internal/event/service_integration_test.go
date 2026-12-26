@@ -5,11 +5,14 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Punith1117/ticket-forge/internal/event"
 	"github.com/Punith1117/ticket-forge/internal/idempotency"
+	"github.com/Punith1117/ticket-forge/internal/organizer"
 	"github.com/Punith1117/ticket-forge/internal/testdb"
 	"github.com/Punith1117/ticket-forge/internal/testfixtures"
+	"github.com/Punith1117/ticket-forge/internal/venue"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -867,5 +870,222 @@ func TestUpdateBookingStatus_SameStatusSucceeds(t *testing.T) {
 			"expected booking status open, got %s",
 			response.Event.BookingStatus,
 		)
+	}
+}
+
+func TestPublicEventListings_ExcludeCompletedEvents(t *testing.T) {
+	t.Parallel()
+
+	pool, eventService := setupIntegrationDB(t)
+	ctx := context.Background()
+
+	venueService, err := venue.NewService(pool)
+	if err != nil {
+		t.Fatalf("failed to initialize venue service: %v", err)
+	}
+	organizerService, err := organizer.NewService(pool)
+	if err != nil {
+		t.Fatalf("failed to initialize organizer service: %v", err)
+	}
+
+	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
+	venueID, _ := getActiveVenue(t, ctx, pool)
+
+	now := time.Now().UTC().Truncate(time.Second)
+
+	createScheduledEvent := func(title string, start, end time.Time) string {
+		vb := testfixtures.NewVenueBooking(pool).
+			WithOrganizerID(organizerID).
+			WithVenueID(venueID).
+			WithStartsAt(start).
+			WithEndsAt(end).
+			Create(t, ctx)
+
+		req := newCreateEventRequest(vb.ID)
+		req.Title = title
+		resp, err := eventService.Create(ctx, userID, organizerID, uuid.NewString(), req)
+		if err != nil {
+			t.Fatalf("failed to create event %q: %v", title, err)
+		}
+		return resp.Event.ID
+	}
+
+	// Create all bookings in the future first (so Create succeeds), then move past/ongoing windows.
+	completedID := createScheduledEvent("Completed Event", now.Add(48*time.Hour), now.Add(50*time.Hour))
+	ongoingID := createScheduledEvent("Ongoing Event", now.Add(72*time.Hour), now.Add(74*time.Hour))
+	futureID := createScheduledEvent("Future Event", now.Add(96*time.Hour), now.Add(98*time.Hour))
+
+	if _, err := pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, completedID, now.Add(-4*time.Hour), now.Add(-3*time.Hour)); err != nil {
+		t.Fatalf("failed to move completed event to the past: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, ongoingID, now.Add(-1*time.Hour), now.Add(1*time.Hour)); err != nil {
+		t.Fatalf("failed to move ongoing event window: %v", err)
+	}
+
+	// 1. ListPublicEvents excludes completed, includes ongoing + future.
+	publicResp, err := eventService.ListPublicEvents(ctx, event.PublicEventsFilter{})
+	if err != nil {
+		t.Fatalf("ListPublicEvents failed: %v", err)
+	}
+	gotPublic := make(map[string]bool, len(publicResp.Events))
+	for _, e := range publicResp.Events {
+		gotPublic[e.ID] = true
+	}
+	if gotPublic[completedID] {
+		t.Errorf("ListPublicEvents returned completed event %s", completedID)
+	}
+	if !gotPublic[ongoingID] || !gotPublic[futureID] {
+		t.Errorf("ListPublicEvents missing ongoing or future event: got=%v", gotPublic)
+	}
+
+	// 2. ListVenueEvents excludes completed, includes ongoing + future.
+	venueResp, err := venueService.ListVenueEvents(ctx, venueID)
+	if err != nil {
+		t.Fatalf("ListVenueEvents failed: %v", err)
+	}
+	gotVenue := make(map[string]bool, len(venueResp.Events))
+	for _, e := range venueResp.Events {
+		gotVenue[e.ID] = true
+	}
+	if gotVenue[completedID] {
+		t.Errorf("ListVenueEvents returned completed event %s", completedID)
+	}
+	if !gotVenue[ongoingID] || !gotVenue[futureID] {
+		t.Errorf("ListVenueEvents missing ongoing or future event: got=%v", gotVenue)
+	}
+
+	// 3. ListPublicOrganizerEvents excludes completed, includes ongoing + future.
+	orgRows, err := organizerService.ListPublicOrganizerEvents(ctx, organizerID)
+	if err != nil {
+		t.Fatalf("ListPublicOrganizerEvents failed: %v", err)
+	}
+	gotOrg := make(map[string]bool, len(orgRows))
+	for _, e := range orgRows {
+		gotOrg[uuid.UUID(e.ID.Bytes).String()] = true
+	}
+	if gotOrg[completedID] {
+		t.Errorf("ListPublicOrganizerEvents returned completed event %s", completedID)
+	}
+	if !gotOrg[ongoingID] || !gotOrg[futureID] {
+		t.Errorf("ListPublicOrganizerEvents missing ongoing or future event: got=%v", gotOrg)
+	}
+
+	// 4. Direct public detail stays readable (200 OK).
+	if _, err := eventService.GetPublicEvent(ctx, completedID); err != nil {
+		t.Errorf("expected GetPublicEvent to return completed event, got %v", err)
+	}
+
+	// 5. Availability reports ended & not bookable for completed event.
+	avail, err := eventService.GetEventAvailability(ctx, completedID)
+	if err != nil {
+		t.Fatalf("GetEventAvailability failed: %v", err)
+	}
+	if avail.EffectiveAvailability != "ended" || avail.IsBookable {
+		t.Errorf("expected ended/not-bookable availability, got %+v", avail)
+	}
+
+	// 6. Organizer history still includes completed event.
+	myEvents, err := eventService.ListOrganizerEvents(ctx, organizerID)
+	if err != nil {
+		t.Fatalf("ListOrganizerEvents failed: %v", err)
+	}
+	foundInHistory := false
+	for _, e := range myEvents.Events {
+		if e.ID == completedID {
+			foundInHistory = true
+			break
+		}
+	}
+	if !foundInHistory {
+		t.Errorf("expected ListOrganizerEvents to still include completed event %s", completedID)
+	}
+}
+
+func TestCreate_RejectsEndedVenueBooking(t *testing.T) {
+	t.Parallel()
+
+	pool, service := setupIntegrationDB(t)
+	ctx := context.Background()
+
+	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
+	venueID, _ := getActiveVenue(t, ctx, pool)
+	vbID := createTestVenueBooking(t, ctx, pool, organizerID, venueID)
+
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `
+		UPDATE venue_bookings
+		SET starts_at = $2, ends_at = $3
+		WHERE id = $1
+	`, vbID, now.Add(-2*time.Hour), now.Add(-1*time.Hour)); err != nil {
+		t.Fatalf("failed to move venue booking to the past: %v", err)
+	}
+
+	_, err := service.Create(ctx, userID, organizerID, uuid.NewString(), newCreateEventRequest(vbID))
+	if !errors.Is(err, event.ErrVenueBookingUnavailable) {
+		t.Fatalf("expected ErrVenueBookingUnavailable, got %v", err)
+	}
+}
+
+func TestUpdateBookingStatus_RejectsEndedEvent(t *testing.T) {
+	t.Parallel()
+
+	pool, service := setupIntegrationDB(t)
+	ctx := context.Background()
+
+	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
+	eventID := createTestEvent(t, ctx, pool, service, userID, organizerID)
+
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, eventID, now.Add(-2*time.Hour), now.Add(-1*time.Hour)); err != nil {
+		t.Fatalf("failed to move event to the past: %v", err)
+	}
+
+	_, err := service.UpdateBookingStatus(ctx, organizerID, eventID, event.UpdateBookingStatusRequest{
+		BookingStatus: "paused",
+	})
+	if !errors.Is(err, event.ErrEventEnded) {
+		t.Fatalf("expected ErrEventEnded, got %v", err)
+	}
+}
+
+func TestCancel_RejectsEndedEvent(t *testing.T) {
+	t.Parallel()
+
+	pool, service := setupIntegrationDB(t)
+	ctx := context.Background()
+
+	userID, organizerID := createTestUserAndOrganizer(t, ctx, pool)
+	eventID := createTestEvent(t, ctx, pool, service, userID, organizerID)
+
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, eventID, now.Add(-2*time.Hour), now.Add(-1*time.Hour)); err != nil {
+		t.Fatalf("failed to move event to the past: %v", err)
+	}
+
+	_, err := service.Cancel(ctx, userID, organizerID, eventID, uuid.NewString(), event.CancelEventRequest{
+		Reason: "too late",
+	})
+	if !errors.Is(err, event.ErrEventEnded) {
+		t.Fatalf("expected ErrEventEnded, got %v", err)
 	}
 }

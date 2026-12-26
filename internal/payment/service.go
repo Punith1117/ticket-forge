@@ -111,6 +111,9 @@ func (s *Service) CreateCheckoutSession(
 	if eventRow.Status != "active" {
 		return CheckoutSessionResponse{}, ErrEventCancelled
 	}
+	if eventRow.VenueBookingStatus != "active" || !eventRow.EventEndsAt.Valid || !time.Now().UTC().Before(eventRow.EventEndsAt.Time) {
+		return CheckoutSessionResponse{}, ErrEventEnded
+	}
 
 	// 2. Lock reservation row to serialize concurrent checkout initiations for the same reservation
 	reservation, err := s.repository.GetReservationForUpdateTx(ctx, tx, reservationDBID)

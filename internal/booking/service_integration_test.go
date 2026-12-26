@@ -828,3 +828,112 @@ func TestExpirationWorker_ConcurrentWorkersSkipLocked(t *testing.T) {
 		t.Fatalf("unexpected inventory after expiration: total=%d available=%d reserved=%d sold=%d", totalQty, availableQty, reservedQty, soldQty)
 	}
 }
+
+func TestCreateReservation_RejectsEndedEvent(t *testing.T) {
+	t.Parallel()
+
+	f := setupBookingIntegrationDB(t)
+	ctx := context.Background()
+
+	now := time.Now().UTC()
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, f.eventID, now.Add(-2*time.Hour), now.Add(-1*time.Hour)); err != nil {
+		t.Fatalf("failed to move event to the past: %v", err)
+	}
+
+	_, err := f.service.CreateReservation(
+		ctx,
+		f.customerID,
+		f.eventID,
+		booking.CreateReservationRequest{
+			TicketCategoryID: f.categoryID,
+			Quantity:         1,
+		},
+		uuid.NewString(),
+	)
+	if !errors.Is(err, booking.ErrEventEnded) {
+		t.Fatalf("expected ErrEventEnded, got %v", err)
+	}
+}
+
+func TestCreateReservation_AllowsOngoingEvent(t *testing.T) {
+	t.Parallel()
+
+	f := setupBookingIntegrationDB(t)
+	ctx := context.Background()
+
+	now := time.Now().UTC()
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, f.eventID, now.Add(-1*time.Hour), now.Add(1*time.Hour)); err != nil {
+		t.Fatalf("failed to move event to ongoing window: %v", err)
+	}
+
+	resp, err := f.service.CreateReservation(
+		ctx,
+		f.customerID,
+		f.eventID,
+		booking.CreateReservationRequest{
+			TicketCategoryID: f.categoryID,
+			Quantity:         1,
+		},
+		uuid.NewString(),
+	)
+	if err != nil {
+		t.Fatalf("expected ongoing event reservation to succeed, got %v", err)
+	}
+	if resp.Status != "held" {
+		t.Fatalf("expected held status, got %s", resp.Status)
+	}
+}
+
+func TestConfirmReservationPayment_RejectsEndedEvent(t *testing.T) {
+	t.Parallel()
+
+	f := setupBookingIntegrationDB(t)
+	ctx := context.Background()
+
+	res := f.createReservation(t, 1)
+
+	attemptID := uuid.NewString()
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO payment_attempts (id, reservation_id, amount_minor, currency, status, provider, attempted_at, completed_at)
+		VALUES ($1, $2, $3, $4, 'succeeded', 'simulator', now(), now())
+	`, attemptID, res.ID, res.TotalPriceMinor, res.Currency); err != nil {
+		t.Fatalf("failed to insert succeeded payment attempt: %v", err)
+	}
+
+	now := time.Now().UTC()
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE venue_bookings vb
+		SET starts_at = $2, ends_at = $3
+		FROM events e
+		WHERE e.id = $1 AND vb.id = e.venue_booking_id
+	`, f.eventID, now.Add(-2*time.Hour), now.Add(-1*time.Hour)); err != nil {
+		t.Fatalf("failed to move event to the past: %v", err)
+	}
+
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("failed to begin tx: %v", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	result, err := f.service.ConfirmReservationPayment(ctx, tx, res.ID, attemptID)
+	if err != nil {
+		t.Fatalf("ConfirmReservationPayment returned unexpected error: %v", err)
+	}
+	if result.Status != booking.ConfirmationStatusIneligible {
+		t.Fatalf("expected ineligible status, got %s", result.Status)
+	}
+	if !errors.Is(result.IneligibleReason, booking.ErrEventEnded) {
+		t.Fatalf("expected ErrEventEnded, got %v", result.IneligibleReason)
+	}
+}

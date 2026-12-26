@@ -54,7 +54,7 @@ func (h *Handler) RegisterRoutes(
 
 // @Summary Create checkout session
 // @Description Creates or reuses a payment-provider checkout session for the authenticated customer's reservation.
-// @Description The reservation must still be held and unexpired, and the associated event must not be cancelled.
+// @Description The reservation must still be held and unexpired, and the associated event must not be cancelled or ended.
 // @Tags Payments
 // @Produce json
 // @Security SessionCookie
@@ -65,7 +65,7 @@ func (h *Handler) RegisterRoutes(
 // @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
 // @Failure 403 {object} httpresponse.ErrorResponse "Reservation does not belong to the customer"
 // @Failure 404 {object} httpresponse.ErrorResponse "Reservation not found"
-// @Failure 409 {object} httpresponse.ErrorResponse "Reservation not held, reservation expired, event cancelled, or checkout already in progress"
+// @Failure 409 {object} httpresponse.ErrorResponse "Reservation not held, reservation expired, event cancelled, event ended, or checkout already in progress"
 // @Failure 502 {object} httpresponse.ErrorResponse "Payment provider failed to create checkout session"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
 // @Router /api/v1/reservations/{id}/checkout [post]
@@ -181,6 +181,10 @@ func (h *Handler) handleCheckoutError(w http.ResponseWriter, err error) bool {
 		status = http.StatusConflict
 		code = "EVENT_CANCELLED"
 		message = "Event has been cancelled."
+	case errors.Is(err, ErrEventEnded):
+		status = http.StatusConflict
+		code = "EVENT_ENDED"
+		message = "Event has already ended."
 	case errors.Is(err, ErrFreeReservationNotSupported):
 		status = http.StatusBadRequest
 		code = "FREE_RESERVATION_NOT_SUPPORTED"

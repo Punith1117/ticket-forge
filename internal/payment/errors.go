@@ -9,6 +9,7 @@ var (
 	ErrReservationExpired          = errors.New("payment: reservation has expired")
 	ErrFreeReservationNotSupported = errors.New("payment: free reservations cannot use checkout payment")
 	ErrEventCancelled              = errors.New("payment: event has been cancelled")
+	ErrEventEnded                  = errors.New("payment: event has already ended")
 
 	ErrPaymentAttemptNotFound = errors.New("payment: payment attempt not found")
 	ErrCheckoutInProgress     = errors.New("payment: checkout session initialization is in progress")

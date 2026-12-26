@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-14
+- **Updated:** 2026-12-26
 
 ## Context
 
@@ -68,6 +69,14 @@ An active event is considered completed when:
 The event remains stored with lifecycle status `active`; its completion is derived from the end timestamp of its associated venue booking.
 
 This avoids background jobs solely for changing an event's status when its scheduled end time passes.
+
+#### Consequences of completion
+
+To keep behavior consistent with derived completion without persisting a `completed` status:
+
+- **Public discovery:** Completed events are excluded from public listing endpoints (browse, venue events, and organizer events). Direct single-event lookups remain readable. Organizer and customer history endpoints continue to include completed events.
+- **Reservations and payments:** Completed events cannot accept new reservations, checkout sessions, or payment confirmations. Late successful payments for already-ended events are treated as ineligible and trigger an automatic refund.
+- **Organizer mutations:** Organizers cannot create a new event on an already-ended venue booking, change booking availability (`open`/`paused`), or cancel a completed event.
 
 ### Event ownership and venue
 

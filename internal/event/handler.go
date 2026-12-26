@@ -246,6 +246,7 @@ func (h *Handler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or booking status"
 // @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
 // @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
+// @Failure 409 {object} httpresponse.ErrorResponse "Event is cancelled or has already ended"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
 // @Router /api/v1/events/{id}/booking-status [patch]
 func (h *Handler) UpdateBookingStatus(
@@ -354,7 +355,7 @@ func (h *Handler) UpdateBookingStatus(
 // @Failure 400 {object} httpresponse.ErrorResponse "Invalid JSON or idempotency key"
 // @Failure 401 {object} httpresponse.ErrorResponse "Authentication required"
 // @Failure 404 {object} httpresponse.ErrorResponse "Organizer profile or event not found"
-// @Failure 409 {object} httpresponse.ErrorResponse "Event already cancelled, event not active, or idempotency key reused"
+// @Failure 409 {object} httpresponse.ErrorResponse "Event already cancelled, event not active, event already ended, or idempotency key reused"
 // @Failure 500 {object} httpresponse.ErrorResponse "Internal server error"
 // @Router /api/v1/events/{id}/cancel [post]
 func (h *Handler) CancelEvent(w http.ResponseWriter, r *http.Request) {
@@ -568,6 +569,11 @@ func (h *Handler) handleServiceError(
 		code = "EVENT_ALREADY_CANCELLED"
 		message = "Event has already been cancelled."
 
+	case errors.Is(err, ErrEventEnded):
+		status = http.StatusConflict
+		code = "EVENT_ENDED"
+		message = "Event has already ended."
+
 	case errors.Is(err, ErrInvalidBookingStatus):
 		status = http.StatusBadRequest
 		code = "INVALID_BOOKING_STATUS"
@@ -630,7 +636,7 @@ func parseOptionalEventTime(w http.ResponseWriter, r *http.Request, param string
 }
 
 // @Summary Browse and search public events
-// @Description Lists publicly discoverable active events with optional search, location, date-range, and booking-status filters.
+// @Description Lists publicly discoverable active, unfinished events with optional search, location, date-range, and booking-status filters.
 // @Tags Events
 // @Produce json
 // @Param q query string false "Search in event title or description"

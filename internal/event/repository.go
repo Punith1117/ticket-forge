@@ -118,31 +118,41 @@ func (r *Repository) CreateTicketCategory(
 	return category, nil
 }
 
-// LockActiveEventForOrganizer locks an active event belonging
-// to the specified organizer within a transaction.
+// LockedOrganizerEvent represents an event locked for organizer mutations
+// together with its associated venue booking end timestamp.
+type LockedOrganizerEvent struct {
+	sqlc.Event
+	VenueBookingEndsAt pgtype.Timestamptz
+}
+
+// LockActiveEventForOrganizer locks an event belonging to the specified
+// organizer within a transaction and loads its venue booking end timestamp.
 func (r *Repository) LockActiveEventForOrganizer(
 	ctx context.Context,
 	tx pgx.Tx,
 	eventID pgtype.UUID,
 	organizerProfileID pgtype.UUID,
-) (sqlc.Event, error) {
-	var event sqlc.Event
+) (LockedOrganizerEvent, error) {
+	var event LockedOrganizerEvent
 
 	err := tx.QueryRow(ctx, `
 		SELECT
-			id,
-			organizer_profile_id,
-			title,
-			description,
-			status,
-			booking_status,
-			created_at,
-			updated_at,
-			venue_booking_id
-		FROM events
-		WHERE id = $1
-		  AND organizer_profile_id = $2
-		FOR UPDATE
+			e.id,
+			e.organizer_profile_id,
+			e.title,
+			e.description,
+			e.status,
+			e.booking_status,
+			e.created_at,
+			e.updated_at,
+			e.venue_booking_id,
+			vb.ends_at
+		FROM events e
+		JOIN venue_bookings vb
+			ON vb.id = e.venue_booking_id
+		WHERE e.id = $1
+		  AND e.organizer_profile_id = $2
+		FOR UPDATE OF e
 	`,
 		eventID,
 		organizerProfileID,
@@ -156,9 +166,10 @@ func (r *Repository) LockActiveEventForOrganizer(
 		&event.CreatedAt,
 		&event.UpdatedAt,
 		&event.VenueBookingID,
+		&event.VenueBookingEndsAt,
 	)
 	if err != nil {
-		return sqlc.Event{}, fmt.Errorf(
+		return LockedOrganizerEvent{}, fmt.Errorf(
 			"event: lock event for organizer: %w",
 			err,
 		)

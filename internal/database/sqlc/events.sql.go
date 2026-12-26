@@ -710,6 +710,7 @@ JOIN venues v ON v.id = vb.venue_id
 JOIN organizer_profiles op ON op.id = e.organizer_profile_id
 WHERE e.status = 'active'
   AND vb.status = 'active'
+  AND vb.ends_at > now()
   AND (
     $1::text IS NULL
     OR e.title ILIKE '%' || $1::text || '%'
@@ -831,6 +832,7 @@ WHERE e.organizer_profile_id = $1
   AND op.status = 'active'
   AND e.status = 'active'
   AND vb.status = 'active'
+  AND vb.ends_at > now()
 ORDER BY vb.starts_at ASC, e.id ASC
 `
 
@@ -895,6 +897,8 @@ JOIN venue_bookings vb
     ON vb.id = e.venue_booking_id
 WHERE vb.venue_id = $1
   AND e.status = 'active'
+  AND vb.status = 'active'
+  AND vb.ends_at > now()
 ORDER BY vb.starts_at ASC
 `
 

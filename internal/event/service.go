@@ -154,7 +154,7 @@ func (s *Service) Create(
 		return response, err
 	}
 
-	if booking.Status != "active" {
+	if booking.Status != "active" || !booking.EndsAt.Valid || !time.Now().UTC().Before(booking.EndsAt.Time) {
 		return response, ErrVenueBookingUnavailable
 	}
 
@@ -371,6 +371,11 @@ func (s *Service) UpdateBookingStatus(
 		return response, ErrEventNotActive
 	}
 
+	// Completed events cannot have their booking status modified.
+	if !event.VenueBookingEndsAt.Valid || !time.Now().UTC().Before(event.VenueBookingEndsAt.Time) {
+		return response, ErrEventEnded
+	}
+
 	updatedEvent, err := s.repository.UpdateActiveEventBookingStatus(
 		ctx,
 		tx,
@@ -503,6 +508,9 @@ func (s *Service) Cancel(
 	}
 	if lockedEvent.Status != eventStatusActive {
 		return response, ErrEventNotActive
+	}
+	if !lockedEvent.VenueBookingEndsAt.Valid || !time.Now().UTC().Before(lockedEvent.VenueBookingEndsAt.Time) {
+		return response, ErrEventEnded
 	}
 
 	cancelledEvent, err := s.repository.CancelEvent(

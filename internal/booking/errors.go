@@ -20,6 +20,7 @@ var (
 	ErrReservationNotHeld           = errors.New("booking: reservation is not in held status")
 	ErrReservationExpired           = errors.New("booking: reservation has expired")
 	ErrEventCancelled               = errors.New("booking: event has been cancelled")
+	ErrEventEnded                   = errors.New("booking: event has already ended")
 	ErrEventNotEligible             = errors.New("booking: event is not eligible for confirmation")
 	ErrPaymentAttemptMismatch       = errors.New("booking: payment attempt does not match reservation")
 	ErrInventoryInconsistent        = errors.New("booking: inventory counters are inconsistent with reservation")

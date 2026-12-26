@@ -175,6 +175,9 @@ An active event is considered completed when the current time reaches or passes 
 - An active event may have zero or more ticket categories. Having no categories does not prevent event creation.
 - An active event does not necessarily mean that reservations are currently accepted.
 - A cancelled event cannot accept new reservations or confirmations.
+- A completed event is excluded from public listings (while remaining readable via direct event detail and history endpoints).
+- A completed event cannot accept new reservations, checkout sessions, or payment confirmations; late successful payments become ineligible and trigger an automatic refund.
+- Organizers cannot create a new event on an already-ended venue booking, toggle booking availability, or cancel a completed event.
 - A cancelled event cannot be reactivated. The organizer must create a new event instead.
 - Event cancellation initiates refunds for confirmed bookings.
 - Event cancellation does not wait for refund processing to finish.
@@ -263,6 +266,7 @@ The evaluation order is:
 - Pausing bookings does not extend reservation expiration.
 - Reservation expiration continues normally while bookings are paused.
 - Event cancellation overrides booking availability and blocks all new reservations and confirmations.
+- Event completion blocks all new reservations, checkout sessions, payment confirmations, and booking availability updates.
 
 ## Reservation Lifecycle
 

@@ -1408,8 +1408,8 @@ paths:
       - Simulated Checkout
   /api/v1/events:
     get:
-      description: Lists publicly discoverable active events with optional search,
-        location, date-range, and booking-status filters.
+      description: Lists publicly discoverable active, unfinished events with optional
+        search, location, date-range, and booking-status filters.
       parameters:
       - description: Search in event title or description
         in: query
@@ -1647,6 +1647,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/httpresponse.ErrorResponse'
           description: Organizer profile or event not found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpresponse.ErrorResponse'
+          description: Event is cancelled or has already ended
         "500":
           content:
             application/json:
@@ -1715,8 +1721,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpresponse.ErrorResponse'
-          description: Event already cancelled, event not active, or idempotency key
-            reused
+          description: Event already cancelled, event not active, event already ended,
+            or idempotency key reused
         "500":
           content:
             application/json:
@@ -1828,8 +1834,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/httpresponse.ErrorResponse'
-          description: Event not bookable, insufficient inventory, or idempotency
-            key reused
+          description: Event not bookable, event ended, insufficient inventory, or
+            idempotency key reused
         "500":
           content:
             application/json:
@@ -2369,7 +2375,7 @@ paths:
     post:
       description: |-
         Creates or reuses a payment-provider checkout session for the authenticated customer's reservation.
-        The reservation must still be held and unexpired, and the associated event must not be cancelled.
+        The reservation must still be held and unexpired, and the associated event must not be cancelled or ended.
       parameters:
       - description: Reservation ID
         in: path
@@ -2420,7 +2426,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/httpresponse.ErrorResponse'
           description: Reservation not held, reservation expired, event cancelled,
-            or checkout already in progress
+            event ended, or checkout already in progress
         "500":
           content:
             application/json:
