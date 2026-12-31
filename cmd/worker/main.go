@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/Punith1117/ticket-forge/internal/booking"
 	"github.com/Punith1117/ticket-forge/internal/config"
 	"github.com/Punith1117/ticket-forge/internal/database"
+	"github.com/Punith1117/ticket-forge/internal/diagnostics"
 	"github.com/Punith1117/ticket-forge/internal/email"
 	"github.com/Punith1117/ticket-forge/internal/event"
 	"github.com/Punith1117/ticket-forge/internal/outbox"
@@ -30,6 +32,17 @@ func main() {
 	slog.SetDefault(logger)
 
 	logger.Info("TicketForge worker starting...")
+
+	var pprofServer *http.Server
+	if diagnostics.EnabledFromEnv() {
+		pprofAddr := diagnostics.AddrFromEnv(diagnostics.DefaultWorkerAddr)
+		srv, err := diagnostics.StartPprofServer(pprofAddr, logger)
+		if err != nil {
+			logger.Warn("Failed to start pprof server", "addr", pprofAddr, "error", err)
+		} else {
+			pprofServer = srv
+		}
+	}
 
 	// 1. Database Connection Pool
 	dbCtx, dbCancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -160,5 +173,14 @@ func main() {
 	}()
 
 	wg.Wait()
+
+	if pprofServer != nil {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := pprofServer.Shutdown(stopCtx); err != nil {
+			logger.Warn("pprof server shutdown error", "error", err)
+		}
+	}
+
 	logger.Info("TicketForge worker stopped successfully")
 }

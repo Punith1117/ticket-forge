@@ -308,6 +308,7 @@ ticket-forge/
 │   ├── email/                  # Email senders (Mailpit/SMTP & Resend) & HTML templates
 │   ├── httpresponse/           # Shared HTTP JSON response and error helpers
 │   ├── database/               # pgx connection pool & generated sqlc models
+│   ├── diagnostics/            # Opt-in loopback pprof & trace server
 │   ├── testdb/                 # Ephemeral per-test database cloning
 │   ├── testfixtures/           # Reusable integration test fixtures
 │   └── config/                 # Environment-based configuration loader
@@ -423,6 +424,28 @@ Inspect health at:
 ```bash
 curl http://localhost:8080/healthz
 # Output: {"status":"ok"}
+```
+
+### 6. Profiling & Diagnostics (Opt-In)
+
+Both `cmd/api` and `cmd/worker` expose standard Go `net/http/pprof` endpoints on an isolated loopback server only when `PPROF_ENABLED=true` (disabled by default):
+
+- **API default**: `127.0.0.1:6060`
+- **Worker default**: `127.0.0.1:6061`
+- **Override**: set `PPROF_ADDR` (e.g. `PPROF_ADDR=127.0.0.1:7070`)
+
+Mutex and block profiling rates remain disabled (`0`) unless configured at runtime during an investigation.
+
+```bash
+# Start API with pprof enabled
+PPROF_ENABLED=true go run cmd/api/main.go
+
+# Capture profiles (change port to 6061 for worker)
+go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30
+go tool pprof http://localhost:6060/debug/pprof/heap
+go tool pprof -sample_index=alloc_space http://localhost:6060/debug/pprof/allocs
+go tool pprof http://localhost:6060/debug/pprof/goroutine
+curl -o trace.out 'http://localhost:6060/debug/pprof/trace?seconds=5' && go tool trace trace.out
 ```
 
 ---
